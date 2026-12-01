@@ -703,7 +703,7 @@ const b=el('button','',String(n));b.type='button';b.setAttribute('aria-label','�
         function fitBoard(){if(board.hidden)return;const grid=board.querySelector('.yja-board-grid');if(!grid)return;
             const vh=document.documentElement.clientHeight,pad=board.offsetHeight-grid.offsetHeight;
             grid.style.height=Math.max(320,vh-boardNav.offsetHeight-pad)+'px';}
-        window.addEventListener('resize',()=>{if(!board.hidden){fitBoard();render();}});
+        window.addEventListener('resize',()=>{if(!board.hidden){fitBoard();render();showBoardTop();}});
         // 교재의 부드러운 스크롤(scroll-behavior:smooth)이 판서 화면 갱신에 끊겨 판서노트가 화면 밖에 남던 문제: 즉시 이동한다.
         function showBoardTop(){const go=()=>{if(board.hidden)return;const y=boardNav.getBoundingClientRect().top+window.scrollY;window.scrollTo({left:window.scrollX,top:y,behavior:'instant'});};go();requestAnimationFrame(()=>{go();setTimeout(go,120);});}
         const prevBoard=navButton('이전 판서노트',()=>switchBoard(boards[boards.findIndex(b=>b.id===activeBoard)-1]?.id));
@@ -1631,6 +1631,7 @@ const edgeCss = `
 .yja-board-nav button.yja-board-edit{order:-1;background:#fff!important;color:#26233e!important;border:1px solid #8f8aa8!important;font-weight:700}
 .yja-board-nav button.yja-board-edit:hover:not(:disabled){background:#e2dff7!important}
 .yja-board-nav button.yja-board-del:not(:disabled){color:#a52232!important;border-color:#c9707c!important}
+.yja-board-nav{gap:5px!important;font-size:13px!important}.yja-board-nav button{padding:5px 8px!important;min-height:40px!important}.yja-board-nav button.yja-board-back{font-size:14px;padding:6px 12px!important}.yja-board-nav select,.yja-board-nav input{width:120px!important;min-height:40px!important}
 .yja-ui .yja-swatches button[data-tone=pastel],.yja-ui .yja-swatches button[data-tone=neon]{margin-top:6px!important}
 .yja-ui .yja-swatches button[data-tone=neon] i{box-shadow:0 0 0 1px #0006,0 0 5px currentColor}
 .yja-ui .yja-size-row{display:flex;align-items:center;gap:2px;grid-column:1/-1;border-bottom:1px solid #51545b;padding-bottom:4px;flex-wrap:wrap}
