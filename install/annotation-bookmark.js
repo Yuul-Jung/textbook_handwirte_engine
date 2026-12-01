@@ -673,7 +673,7 @@ function loadCore() {
                 showBoardTop();if(tool==='select')setTool(lastInk);
             }else{
                 board.hidden=true;boardNav.hidden=true;boardPageBasis=null;
-                if(boardReturn&&typeof window.scrollTo==='function')window.scrollTo(boardReturn.x,boardReturn.y);
+                if(boardReturn&&typeof window.scrollTo==='function'){const back=boardReturn;window.scrollTo({left:back.x,top:back.y,behavior:'instant'});requestAnimationFrame(()=>window.scrollTo({left:back.x,top:back.y,behavior:'instant'}));}
                 boardReturn=null;
             }
             boardButton.setAttribute('aria-pressed',String(!board.hidden));render();schedule();
