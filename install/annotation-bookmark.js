@@ -669,7 +669,7 @@ function loadCore() {
             if(board.hidden){
                 boardReturn={x:window.scrollX,y:window.scrollY};
                 if(pageEnabled)boardPageBasis={height:physicalPageRect().height,end:lessonEnd()};
-                board.hidden=false;boardNav.hidden=false;
+                board.hidden=false;boardNav.hidden=false;fitBoard();
                 boardNav.scrollIntoView({block:'start'});if(tool==='select')setTool(lastInk);
             }else{
                 board.hidden=true;boardNav.hidden=true;boardPageBasis=null;
@@ -682,6 +682,13 @@ function loadCore() {
         const boardLabel=el('strong','yja-board-count');boardLabel.setAttribute('aria-live','polite');boardNav.append(boardLabel);
         const pageSelect=el('select');pageSelect.setAttribute('aria-label','백지 페이지');boardNav.append(pageSelect);
         const navButton=(label,fn)=>{const b=el('button','',label);b.type='button';b.setAttribute('aria-label',label);b.addEventListener('click',fn);boardNav.append(b);return b;};
+        // v46: 백지는 화면 아래 끝까지 채우고, 교재로 돌아가는 버튼을 맨 앞에 크게 둔다.
+        const backToLesson=navButton('교재로 돌아가기',()=>{if(!board.hidden)boardButton.click();});
+        backToLesson.classList.add('yja-board-back');backToLesson.textContent='← 교재로 돌아가기';
+        function fitBoard(){if(board.hidden)return;const grid=board.querySelector('.yja-board-grid');if(!grid)return;
+            const vh=document.documentElement.clientHeight,pad=board.offsetHeight-grid.offsetHeight;
+            grid.style.height=Math.max(320,vh-boardNav.offsetHeight-8-pad)+'px';}
+        window.addEventListener('resize',()=>{if(!board.hidden){fitBoard();render();}});
         const prevBoard=navButton('이전 백지',()=>switchBoard(boards[boards.findIndex(b=>b.id===activeBoard)-1]?.id));
         const nextBoard=navButton('다음 백지',()=>switchBoard(boards[boards.findIndex(b=>b.id===activeBoard)+1]?.id));
         const addBoard=navButton('새 백지',()=>{if(boards.length>=BOARD_LIMIT)return;const id=BOARD_FIRST+':'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2));let n=1;while(boards.some(b=>b.name==='백지 '+n))n++;commit(strokes,[...boards,{id,name:'백지 '+n}],id);});
@@ -1534,6 +1541,13 @@ const edgeCss = `
 .yja-text-dialog button,.yja-text-dialog select{background:#383b42;color:#f5f5f7!important;border-color:#62656d;border-radius:6px}
 .yja-text-dialog button[type=submit]{background:#a9d3ff;color:#10273f!important;border-color:#79b8fb}
 .yja-text-dialog :is(button,select,textarea):focus-visible{outline:2px solid #9dceff;outline-offset:2px}
+/* v46: 백지 전체 화면 채움 + 눈에 띄는 '교재로 돌아가기'. */
+.yja-board-nav{position:sticky;top:0;z-index:2147482985;margin:0!important;border-radius:0 0 10px 10px;box-shadow:0 2px 10px #0002}
+.yja-board-nav+.yja-board{margin:8px 0 0!important;padding:8px!important;border-radius:0}
+.yja-board .yja-board-title,.yja-board .yja-board-help{display:none}
+.yja-board-nav button.yja-board-back{order:-1;background:#d9480f!important;color:#fff!important;border:2px solid #9c3108!important;font-weight:800;font-size:16px;padding:8px 18px;min-height:48px;border-radius:24px;box-shadow:0 2px 6px #9c310855}
+.yja-board-nav button.yja-board-back:hover{background:#b93d0c!important}
+.yja-board-nav button.yja-board-back:focus-visible{outline:3px solid #15171c;outline-offset:2px}
 /* v45: direct text editing and local note actions, no modal backdrop. */
 .yja-inline-note.yja-text-dialog{position:fixed;display:grid;gap:3px;width:max-content;max-width:calc(100vw - 8px);margin:0;padding:3px;border:1px solid #79b8fb;background:#24262c;border-radius:6px;box-shadow:0 4px 14px #0004;z-index:2147483003}
 .yja-inline-note textarea{display:block;box-sizing:border-box;margin:0;resize:none;min-height:0;padding:4px;line-height:1.25;overflow:auto;border:1px solid #79b8fb;border-radius:3px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:system-ui,sans-serif;color:var(--yja-note-color,#20232a)!important;background:var(--yja-note-bg,#ffffff)!important;caret-color:currentColor}
@@ -1641,6 +1655,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'45.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'46.0.0',toggle}),configurable:false});
 toggle();
 })();
