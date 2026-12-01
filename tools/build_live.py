@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""판서 Live 엔진 만들기: 기존 판서 엔진(install/annotation-bookmark.js)을 복사해 live/annotation-live.js 로 만든다.
+
+기존 엔진 파일은 바꾸지 않는다. 복제본에서만 다음을 바꾼다.
+  - 실시간 수업 화면(iframe) 안에서도 실행되도록 iframe 차단 해제
+  - 저장 이름 분리: 'yja:' → 'yja-live:', 빠른 펜 설정 'yja-presets:v1' → 'yja-live-presets:v1'
+  - 전역 이름 분리: __YJA_BOOKMARK_V1 → __YJA_LIVE_V1
+  - 실시간 수업 연결용 창구 window.YJA_LIVE_ENGINE (snapshot / restore / busy)
+기존 엔진을 고친 뒤에는 이 스크립트를 다시 돌리면 같은 변경이 다시 적용된다.
+"""
+import pathlib, sys
+root = pathlib.Path(__file__).resolve().parent.parent
+src = (root / 'install' / 'annotation-bookmark.js').read_text(encoding='utf-8')
+rules = [
+    ("if (window.top !== window.self) return;\n", "// 판서 Live: 실시간 수업 화면(iframe) 안에서도 실행한다.\n", 1),
+    ("__YJA_BOOKMARK_V1", "__YJA_LIVE_V1", None),
+    ("const key = 'yja:' + JSON.stringify", "const key = 'yja-live:' + JSON.stringify", 1),
+    ("'yja-presets:v1'", "'yja-live-presets:v1'", 1),
+    ("        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({",
+     "        // 판서 Live: 실시간 수업 연결 창구 (같은 출처의 수업 화면만 사용)\n"
+     "        window.YJA_LIVE_ENGINE=Object.freeze({snapshot:()=>live?null:serializedPayload(),"
+     "restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);commit(next.strokes,next.boards,next.activeBoard);return true;},"
+     "busy:()=>!!live});\n"
+     "        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({", 1),
+]
+out = src
+for old, new, count in rules:
+    n = out.count(old)
+    if n == 0 or (count is not None and n != count):
+        sys.exit(f'바꿀 곳을 찾지 못함({n}): {old[:60]!r}')
+    out = out.replace(old, new)
+out = "/* 판서 Live 엔진 — tools/build_live.py 가 install/annotation-bookmark.js 에서 자동 생성. 직접 고치지 말 것. */\n" + out
+(root / 'live' / 'annotation-live.js').write_text(out, encoding='utf-8')
+print('live/annotation-live.js 생성', len(out), '자')
