@@ -152,7 +152,9 @@ function loadCore() {
         if(active!==undefined&&!seen.has(active))throw Error('활성 판서노트 오류');
         return {boards,activeBoard:active??boards[0].id};
     }
-    const drawTools = ['pen', 'highlight', 'line', 'arrow', 'rect', 'circle', 'text'];
+    const drawTools = ['pen', 'highlight', 'line', 'arrow', 'rect', 'circle', 'text', 'image'];
+    // v50: 붙여넣은 그림은 data URL(png·jpeg·webp)로 판서 안에 저장한다.
+    const IMAGE_SRC_MAX = 1500000, validImageSrc = v => typeof v === 'string' && v.length <= IMAGE_SRC_MAX && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(v);
     const validText=t=>typeof t==='string'&&t.trim().length>0&&t.length<=500&&t.split('\n').length<=8&&!/[\x00-\x09\x0b-\x1f\x7f]/.test(t);
     const svg = (tag, attrs = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs))
         e.setAttribute(k, String(v)); return e; };
@@ -207,7 +209,7 @@ function loadCore() {
     function sweptHit(tool,pts,width,from,to,tolerance=7){
         if(!pts.length)return false;
         const path=outline(tool,pts,width),pen=tool==='pen';
-        if(tool==='text'&&(inPolygon(from,path)||inPolygon(to,path)))return true;
+        if((tool==='text'||tool==='image')&&(inPolygon(from,path)||inPolygon(to,path)))return true;
         const radius=p=>pen?penWidth(width,Number.isFinite(p[2])?p[2]:1)/2:(tool==='highlight'?width+10:width)/2;
         const q={l:Math.min(from[0],to[0]),r:Math.max(from[0],to[0]),t:Math.min(from[1],to[1]),b:Math.max(from[1],to[1])};
         const overlaps=(a,b,pad)=>Math.min(a[0],b[0])-pad<=q.r&&Math.max(a[0],b[0])+pad>=q.l&&Math.min(a[1],b[1])-pad<=q.b&&Math.max(a[1],b[1])+pad>=q.t;
@@ -275,7 +277,7 @@ function loadCore() {
     // Lasso uses rendered centerlines, not a bounding-box-only hit test.
     function outline(tool,pts,width) {
         const a=pts[0],b=pts.at(-1);
-        if(tool==='rect'||tool==='text')return [a,[b[0],a[1]],b,[a[0],b[1]],a];
+        if(tool==='rect'||tool==='text'||tool==='image')return [a,[b[0],a[1]],b,[a[0],b[1]],a];
         if(tool==='circle')return Array.from({length:65},(_,i)=>[(a[0]+b[0])/2+(b[0]-a[0])/2*Math.cos(i*Math.PI/32),(a[1]+b[1])/2+(b[1]-a[1])/2*Math.sin(i*Math.PI/32)]);
         if(tool==='arrow')return [a,b,...arrowHead(a,b,width)];
         return pts;
@@ -319,7 +321,7 @@ function loadCore() {
         if(!validLasso(poly)||!pts.length)return false;
         const path=outline(tool,pts,width),a=pixelBounds(path),b=pixelBounds(poly);
         if(a.r<b.l||b.r<a.l||a.b<b.t||b.b<a.t)return false;
-        if(tool==='text'&&poly.some(p=>inPolygon(p,path)))return true;
+        if((tool==='text'||tool==='image')&&poly.some(p=>inPolygon(p,path)))return true;
         for(let i=0;i<path.length;i++){
             if(inPolygon(path[i],poly))return true;
             if(i)for(let j=0;j<poly.length;j++)if(segmentsCross(path[i-1],path[i],poly[j],poly[(j+1)%poly.length]))return true;
@@ -804,8 +806,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function refreshRecovery(){recovery.hidden=!saveFailed;retry.disabled=storageBlocked;rawBackup.hidden=corruptRaw===null;recoveryText.textContent=storageBlocked?(corruptRaw!==null?'오류 원본 백업 · 정상 JSON 불러오기 가능':'저장 충돌/읽기 오류 · 백업 후 새로고침'):'저장 실패 · 재시도 또는 백업';}
         function payload() { return { schema: SCHEMA, course, chapter, revision, strokes, boards, activeBoard }; }
         function validate(o) { if (!o || o.schema !== SCHEMA || o.course !== course || o.chapter !== chapter || o.revision !== revision || !Array.isArray(o.strokes) || o.strokes.length > LIMIT)
-            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 12 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
-            throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
+            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || (s.tool==='image'&&!validImageSrc(s.src)) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 12 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
+            throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), ...(s.tool==='image'?{src:s.src}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
                 throw Error('잘못된 좌표'); return p.slice(); }) }; }); return {...pageData,strokes:validated}; }
         // v12: retain the exact loaded value; never silently replace a changed or corrupt record.
         let storedRaw = null, corruptRaw = null;
@@ -846,7 +848,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const k=presetKey(t);if(k){lastInk=k;({color,width}=styleFor(k));}
             if (t !== 'select') visible = true; refresh(); fitFloat(); }
         function setNavigation(v){if(navHeld===v)return;finish(false);clearLaser();navHeld=v;drawSelection();refresh();}
-        function refresh() { if(pageButton){pageButton.querySelector('small').textContent=pageMode?'전체 판서':'절별 판서';pageButton.setAttribute('aria-label',pageMode?'전체 판서':'절별 판서');pageButton.setAttribute('aria-pressed',String(pageMode));document.body.classList.toggle('yja-page-drawing',tool!=='select'&&visible&&!navHeld);document.body.classList.toggle('yja-page-pen-only',inputMode==='pen');} const hs=historyStore.stats();sessionInfo.textContent=`이력 ${hs.undo}/${hs.redo} · 보존 좌표 ${hs.points.toLocaleString('ko-KR')}/300,000 · 오래된 이력 정리 ${hs.evicted}회 · 저장 ${saveSuccesses}/${saveAttempts} · ${lastSaveMs.toFixed(1)}ms`; modeReadout.textContent=!visible?'판서 숨김':navHeld?'일시 탐색':tool==='select'?'읽기 모드':(tool==='pen'&&autoShape?'자동 도형':tool==='highlight'&&highlightShape!=='free'?'형광펜 · '+shapeNames[highlightShape]:buttons.get(tool).getAttribute('aria-label'))+' · '+(inputMode==='pen'?'펜만':'펜+마우스');modeReadout.dataset.active=String(tool!=='select'&&visible&&!navHeld); refreshRecovery(); buttons.get('autoShape').setAttribute('aria-pressed',String(autoShape&&tool==='pen'||tool==='highlight'&&highlightShape==='auto'));buttons.get('axisSnap').setAttribute('aria-pressed',String(axisSnap));refreshPresets(); const currentOpacity=styleFor(presetKey(tool)||lastInk).opacity??defaultOpacity(presetKey(tool)||lastInk);customColor.value=color;opacityRange.value=String(Math.round(currentOpacity*100));opacityText.textContent='불투명도 '+Math.round(currentOpacity*100)+'%'; range.value=String(width);wl.textContent='굵기 '+width; for(const [n,b] of widthButtons)b.setAttribute('aria-pressed',String(n===width)); if(!external){host.classList.toggle('yja-drawing', tool !== 'select' && visible && !navHeld); host.classList.toggle('yja-pen-only',inputMode==='pen');} modeButton.querySelector('small').textContent=inputMode==='both'?'혼합':'펜만';modeButton.setAttribute('aria-pressed',String(inputMode==='pen'));modeButton.setAttribute('aria-label',inputMode==='both'?'펜+마우스':'펜만 판서'); updateDiag(); layer.toggleAttribute('hidden', !visible); for (const t of ['select', 'edit', 'lasso', 'eraser', 'laser', ...drawTools])
+        function refresh() { if(pageButton){pageButton.querySelector('small').textContent=pageMode?'전체 판서':'절별 판서';pageButton.setAttribute('aria-label',pageMode?'전체 판서':'절별 판서');pageButton.setAttribute('aria-pressed',String(pageMode));document.body.classList.toggle('yja-page-drawing',tool!=='select'&&visible&&!navHeld);document.body.classList.toggle('yja-page-pen-only',inputMode==='pen');} const hs=historyStore.stats();sessionInfo.textContent=`이력 ${hs.undo}/${hs.redo} · 보존 좌표 ${hs.points.toLocaleString('ko-KR')}/300,000 · 오래된 이력 정리 ${hs.evicted}회 · 저장 ${saveSuccesses}/${saveAttempts} · ${lastSaveMs.toFixed(1)}ms`; modeReadout.textContent=!visible?'판서 숨김':navHeld?'일시 탐색':tool==='select'?'읽기 모드':(tool==='pen'&&autoShape?'자동 도형':tool==='highlight'&&highlightShape!=='free'?'형광펜 · '+shapeNames[highlightShape]:buttons.get(tool).getAttribute('aria-label'))+' · '+(inputMode==='pen'?'펜만':'펜+마우스');modeReadout.dataset.active=String(tool!=='select'&&visible&&!navHeld); refreshRecovery(); buttons.get('autoShape').setAttribute('aria-pressed',String(autoShape&&tool==='pen'||tool==='highlight'&&highlightShape==='auto'));buttons.get('axisSnap').setAttribute('aria-pressed',String(axisSnap));refreshPresets(); const currentOpacity=styleFor(presetKey(tool)||lastInk).opacity??defaultOpacity(presetKey(tool)||lastInk);customColor.value=color;opacityRange.value=String(Math.round(currentOpacity*100));opacityText.textContent='불투명도 '+Math.round(currentOpacity*100)+'%'; range.value=String(width);wl.textContent='굵기 '+width; for(const [n,b] of widthButtons)b.setAttribute('aria-pressed',String(n===width)); if(!external){host.classList.toggle('yja-drawing', tool !== 'select' && visible && !navHeld); host.classList.toggle('yja-pen-only',inputMode==='pen');} modeButton.querySelector('small').textContent=inputMode==='both'?'혼합':'펜만';modeButton.setAttribute('aria-pressed',String(inputMode==='pen'));modeButton.setAttribute('aria-label',inputMode==='both'?'펜+마우스':'펜만 판서'); updateDiag(); layer.toggleAttribute('hidden', !visible); for (const t of ['select', 'edit', 'lasso', 'eraser', 'laser', ...drawTools.filter(t=>t!=='image')])
             buttons.get(t).setAttribute('aria-pressed', String((t === tool && !(t==='pen'&&autoShape))||(tool==='highlight'&&['line','rect','arrow','circle'].includes(t)&&highlightShape===t))); buttons.get('eye').setAttribute('aria-pressed', String(!visible)); for (const [c, b] of colorButtons)
             b.setAttribute('aria-pressed', String(c === color)); buttons.get('undo').disabled = !undo.length; buttons.get('redo').disabled = !redo.length; buttons.get('deleteSelection').disabled=!selected.size||!visible||navHeld; const name = buttons.get(tool).textContent; status(saveFailed ? '저장 불가 · JSON 내보내기' : (!visible ? '판서 숨김' : navHeld ? '일시 탐색 · Space 해제' : name + ' · ' + strokes.length + '개' + (autoShape&&tool==='pen'?' · 자동 도형':tool==='highlight'&&highlightShape!=='free'?' · '+shapeNames[highlightShape]:'') + (axisSnap&&(autoShape&&tool==='pen'||['line','arrow'].includes(tool)||tool==='highlight'&&['auto','line','arrow'].includes(highlightShape))?' · 축 정렬':'') + (['edit','lasso'].includes(tool) ? (selected.size?' · 선택 '+selected.size+'개':tool==='lasso'?' · 영역 그리기':' · 획 선택'):'') + (layoutHidden ? ' · 배치 변경 숨김 ' + layoutHidden : '')), saveFailed || layoutHidden > 0); }
         function physicalPageRect(){const r=document.body.getBoundingClientRect();return {left:-window.scrollX,top:-window.scrollY,width:document.documentElement.clientWidth,height:Math.max(document.documentElement.clientHeight,Math.ceil(r.bottom+window.scrollY))};}
@@ -938,7 +940,11 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const pts = xy(s, bounds), a = pts[0], b = pts.at(-1), g = svg('g', { 'data-stroke': s.id, 'stroke': s.color, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'fill': 'none' });
             const w = s.width;
             const alpha=s.opacity??defaultOpacity(s.tool);if(alpha!==1)g.setAttribute('opacity',String(alpha));
-            if(s.tool==='text'){
+            if(s.tool==='image'){
+                const box=pixelBounds(pts);
+                g.append(svg('image',{href:s.src,x:box.l,y:box.t,width:Math.max(1,box.r-box.l),height:Math.max(1,box.b-box.t),preserveAspectRatio:'none'}));
+            }
+            else if(s.tool==='text'){
                 const box=pixelBounds(pts),lines=s.text.split('\n'),size=Math.max(1,(box.b-box.t)/lines.length/1.25);
                 lines.forEach((line,i)=>{const t=svg('text',{x:box.l,y:box.t+size*(1+i*1.25),fill:s.color,stroke:'none','font-family':'system-ui,sans-serif','font-size':size,'xml:space':'preserve'});t.textContent=line;const measured=measureText(line,size);if(measured>box.r-box.l&&box.r>box.l){t.setAttribute('textLength',box.r-box.l);t.setAttribute('lengthAdjust','spacingAndGlyphs');}g.append(t);});
             }
@@ -1274,6 +1280,58 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             editor.addEventListener('keydown',ev=>{if(composing||ev.isComposing||ev.keyCode===229)return;if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();close(true);}else if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){ev.preventDefault();ev.stopPropagation();close(false);}});
             window.addEventListener('scroll',position,true);window.addEventListener('resize',position);update();render();area.focus({preventScroll:true});if(existing)area.setSelectionRange(area.value.length,area.value.length);
         }
+        // v50: 캡처 이미지 붙여넣기 (Ctrl+V). 큰 그림은 자동으로 줄이고 압축해 브라우저 저장소에 맞춘다.
+        const IMAGE_TARGET = 360000, STORE_BUDGET = 4500000;
+        const blobToDataUrl = b => new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(r.error);r.readAsDataURL(b);});
+        async function shrinkImage(blob){
+            const bmp=await createImageBitmap(blob);const W=bmp.width,H=bmp.height;
+            if(!W||!H)throw Error('그림 크기 오류');
+            let scale=Math.min(1,1920/Math.max(W,H));
+            if(scale===1&&blob.size*1.37<=IMAGE_TARGET&&/^image\/(png|jpeg|webp)$/.test(blob.type)){const src=await blobToDataUrl(blob);if(validImageSrc(src))return {src,ow:W,oh:H,shrunk:false};}
+            const enc=(c,type,q)=>new Promise(ok=>c.toBlob(ok,type,q));
+            let best=null;
+            for(let round=0;round<8;round++){
+                const w=Math.max(1,Math.round(W*scale)),h=Math.max(1,Math.round(H*scale));
+                const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.imageSmoothingQuality='high';ctx.drawImage(bmp,0,0,w,h);
+                for(const q of [0.9,0.8,0.7,0.6]){
+                    let out=await enc(c,'image/webp',q);if(!out||out.type!=='image/webp')out=await enc(c,'image/jpeg',q);
+                    if(!out)continue;best={blob:out,w,h};if(out.size*1.37<=IMAGE_TARGET)break;
+                }
+                if(best&&best.blob.size*1.37<=IMAGE_TARGET)break;
+                if(Math.max(w,h)<=360)break;scale*=0.8;
+            }
+            bmp.close?.();
+            if(!best)throw Error('그림 변환 실패');
+            const src=await blobToDataUrl(best.blob);
+            if(!validImageSrc(src))throw Error('그림이 너무 큽니다');
+            return {src,ow:W,oh:H,shrunk:true};
+        }
+        async function pasteImage(blob){
+            if(strokes.length>=LIMIT){status('판서 한도 도달',true);return;}
+            status('그림 넣는 중…');
+            let img;try{img=await shrinkImage(blob);}catch(err){status('그림을 넣지 못했습니다: '+(err?.message||err),true);return;}
+            const used=(storedRaw||'').length;
+            if(used+img.src.length>STORE_BUDGET){status('저장 공간 부족: 그림을 넣지 않았습니다. 다른 그림을 지우거나 내보내기 후 정리하세요.',true);return;}
+            const cx=document.documentElement.clientWidth/2,cy=document.documentElement.clientHeight/2;
+            const anchor=anchorAt({clientX:cx,clientY:cy});
+            if(!anchor||!(anchor===PAGE_ANCHOR||anchors.has(anchor))){status('그림을 놓을 교재 위치를 찾지 못했습니다',true);return;}
+            const r=rectOf(anchor);if(!r.width||!r.height){status('그림을 놓을 위치 오류',true);return;}
+            const dpr=window.devicePixelRatio||1;
+            // 캡처는 화면 픽셀 기준이므로 원래 크기(화면에 보이던 크기)로 놓고, 교재 폭·화면 높이에 맞춰 줄인다.
+            let w=img.ow/dpr,h=img.oh/dpr;
+            const fit=Math.min(1,(r.width*0.9)/w,(document.documentElement.clientHeight*0.7)/h,r.height/h);w*=fit;h*=fit;
+            let x=cx-r.left-w/2,y=cy-r.top-h/2;x=Math.max(0,Math.min(x,r.width-w));y=Math.max(0,Math.min(y,r.height-h));
+            const item=bindPageStroke({id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),anchor,tool:'image',color:'#000000',width:1,opacity:1,src:img.src,layout:layoutOf(anchor),points:[[x/r.width,y/r.height,1],[(x+w)/r.width,(y+h)/r.height,1]]});
+            finish(false);clearLaser();setTool('edit');selected=new Set([item.id]);commit([...strokes,item]);
+            status(img.shrunk?`그림 넣음 (자동으로 줄임 · ${Math.round(img.src.length*0.75/1024)}KB)`:`그림 넣음 (${Math.round(img.src.length*0.75/1024)}KB)`);
+        }
+        window.addEventListener('paste',e=>{
+            if(!visible||textDraft||live)return;
+            const t=e.target;if(t?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+            const item=[...(e.clipboardData?.items||[])].find(i=>i.kind==='file'&&/^image\//.test(i.type));
+            const file=item?.getAsFile();if(!file)return;
+            e.preventDefault();e.stopPropagation();pasteImage(file).catch(err=>{console.warn('YJA paste',err);status('그림을 넣지 못했습니다: '+(err?.message||err),true);});
+        },true);
         function down(e) {
             if(textDraft){if(textDraft.editor.contains(e.target))return;if(!closeText()){e.preventDefault();e.stopImmediatePropagation();return;}if(!protectedTarget(e)){e.preventDefault();e.stopImmediatePropagation();return;}}
             // A fresh press from the same pointer cannot continue an orphaned gesture.
@@ -1705,6 +1763,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'49.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'50.0.0',toggle}),configurable:false});
 toggle();
 })();
