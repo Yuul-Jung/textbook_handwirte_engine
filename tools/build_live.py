@@ -16,6 +16,8 @@ rules = [
     ("__YJA_BOOKMARK_V1", "__YJA_LIVE_V1", None),
     ("const key = 'yja:' + JSON.stringify", "const key = 'yja-live:' + JSON.stringify", 1),
     ("'yja-presets:v1'", "'yja-live-presets:v1'", 1),
+    # 판서 Live 판서는 LMS 서버 저장과 절대 섞지 않는다(교재 페이지에 서버 저장 설정이 있어도 무시)
+    ("const serverManaged=!!document.querySelector('#yja-server-config');", "const serverManaged=false;", 1),
     ("        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({",
      "        // 판서 Live: 실시간 수업 연결 창구 (같은 출처의 수업 화면만 사용)\n"
      "        window.YJA_LIVE_ENGINE=Object.freeze({snapshot:()=>live?null:serializedPayload(),"

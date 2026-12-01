@@ -453,7 +453,7 @@ function loadCore() {
         else {host.dataset.yjaActive = 'true';host.classList.add('yja-host');}
         const key = 'yja-live:' + JSON.stringify([course, chapter, revision]);
         // v19: authenticated pilot frame never reads/writes shared browser storage.
-        const serverManaged=!!document.querySelector('#yja-server-config');
+        const serverManaged=false;
         const mem=new Map();
         const storage=serverManaged?{getItem:k=>mem.has(k)?mem.get(k):null,setItem:(k,v)=>mem.set(k,v)}:null;
         // Access browser storage lazily (blocked storage remains covered by existing try/catch).
