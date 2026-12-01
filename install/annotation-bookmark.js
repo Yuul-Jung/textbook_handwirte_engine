@@ -1330,7 +1330,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const t=e.target;if(t?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
             const item=[...(e.clipboardData?.items||[])].find(i=>i.kind==='file'&&/^image\//.test(i.type));
             const file=item?.getAsFile();if(!file)return;
-            e.preventDefault();e.stopPropagation();pasteImage(file);
+            e.preventDefault();e.stopPropagation();pasteImage(file).catch(err=>{console.warn('YJA paste',err);status('그림을 넣지 못했습니다: '+(err?.message||err),true);});
         },true);
         function down(e) {
             if(textDraft){if(textDraft.editor.contains(e.target))return;if(!closeText()){e.preventDefault();e.stopImmediatePropagation();return;}if(!protectedTarget(e)){e.preventDefault();e.stopImmediatePropagation();return;}}
