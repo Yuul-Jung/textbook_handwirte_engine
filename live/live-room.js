@@ -10,7 +10,7 @@
 const LK = window.LivekitClient;
 const app = document.getElementById('yjl-app');
 if (!app || !LK) { document.body.textContent = '실시간 수업 화면을 불러오지 못했습니다.'; return; }
-const course = app.dataset.course, ajax = app.dataset.ajax, startUrl = app.dataset.start, engineUrl = app.dataset.engine;
+const course = app.dataset.course, ajax = app.dataset.ajax, startUrl = app.dataset.start, engineUrl = app.dataset.engine, nonce = app.dataset.nonce || '';
 const CHUNK = 4000;            // 글자 단위 조각 (한 메시지 약 12KB 이하)
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -29,6 +29,8 @@ bar.append(title, dot, status, who, people, followBtn, chatBtn, leaveA);
 /* 음성·관리 화면 모양 (나스 플러그인을 고치지 않도록 여기서 넣는다) */
 const css = el('style'); css.textContent = `
 .yjl-mic[aria-pressed=true]{background:#e5484d;border-color:#e5484d;color:#fff}
+.yjl-end{border-color:#e5484d;color:#ffb4b6}.yjl-end:hover{background:#e5484d;color:#fff}
+.yjl-over{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(20,22,26,.86);color:#f2f3f5;font-size:18px;text-align:center;padding:20px}
 .yjl-attn{background:#f2c14e;border-color:#f2c14e;color:#2a2000}.yjl-attn:hover{background:#ffd56b}
 .yjl-meter{width:64px;height:8px;background:#383b42;border-radius:4px;overflow:hidden}.yjl-meter i{display:block;height:100%;width:0;background:#3ccf7a;transition:width .08s}
 .yjl-meter[data-hot] i{background:#e5484d}
@@ -51,11 +53,14 @@ const mk = (text, cls) => { const b = el('button', 'yjl-btn' + (cls ? ' ' + cls 
 const micBtn = mk('마이크 꺼짐', 'yjl-mic'); micBtn.setAttribute('aria-pressed', 'false'); micBtn.hidden = true;
 const meter = el('span', 'yjl-meter'); meter.append(el('i')); meter.hidden = true; meter.setAttribute('aria-hidden', 'true');
 const adminBtn = mk('참여자 관리'); adminBtn.setAttribute('aria-pressed', 'true'); adminBtn.hidden = true;
+const attA = el('a', 'yjl-btn', '출석 기록'); attA.hidden = true; attA.title = '이 강좌의 수업별 입장·퇴장 기록을 엑셀(CSV)로 내려받습니다';
+const endBtn = mk('수업 종료', 'yjl-end'); endBtn.hidden = true;
 // 수강생용
 const listenBtn = mk('소리 듣기', 'yjl-attn'); listenBtn.setAttribute('aria-pressed', 'false'); listenBtn.hidden = true;
 const handBtn = mk('손들기'); handBtn.setAttribute('aria-pressed', 'false'); handBtn.hidden = true;
 const smicBtn = mk('내 마이크 켜기', ''); smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.hidden = true;
 bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(adminBtn, followBtn);
+bar.insertBefore(attA, followBtn); bar.insertBefore(endBtn, followBtn);
 bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn);
 const audioBox = el('div'); audioBox.hidden = true;
 const admin = el('aside', 'yjl-admin'); admin.setAttribute('aria-label', '참여자 관리'); admin.hidden = true;
@@ -90,10 +95,10 @@ function addChat(name, text, mine, system) {
 
 /* ---------- 큰 메시지 나눠 보내기 ---------- */
 let room = null, role = 'student', myName = '';
-async function sendObj(topic, obj, to) {
+async function sendObj(topic, obj, to, lossy) {
     if (!room || room.state !== 'connected') return;
     const s = JSON.stringify(obj);
-    const opts = { reliable: true, topic, ...(to ? { destinationIdentities: to } : {}) };
+    const opts = { reliable: !lossy, topic, ...(to ? { destinationIdentities: to } : {}) };
     if (s.length <= CHUNK) { await room.localParticipant.publishData(enc.encode('0' + s), opts); return; }
     const id = Math.random().toString(36).slice(2, 10), n = Math.ceil(s.length / CHUNK);
     for (let i = 0; i < n; i++) await room.localParticipant.publishData(enc.encode('1' + JSON.stringify({ id, i, n, p: s.slice(i * CHUNK, (i + 1) * CHUNK) })), opts);
@@ -171,6 +176,16 @@ function teacherPen() {
     if (st.tool === 'pen' || st.tool === 'highlight') {
         if (st.points.length > penSent) { sendObj('pen', { t: 'add', id: penId, from: penSent, pts: st.points.slice(penSent), layout: st.layout }); penSent = st.points.length; }
     } else sendObj('pen', { t: 'shape', id: penId, pts: st.points, layout: st.layout });   // 직선·사각형 등은 두 점만 바뀐다
+}
+/* 강사 레이저 포인터: 0.05초마다 바뀐 위치만 보낸다(빠른 전송, 하나쯤 빠져도 다음 위치가 곧 온다) */
+let lastLaser = null;
+function teacherLaser() {
+    const E = engine(); if (!E || !engineReady || !E.laser) return;
+    const j = E.laser();
+    if (j === lastLaser) return;
+    const was = lastLaser; lastLaser = j;
+    if (j) sendObj('ptr', { t: 'laser', path: framePath(), ...JSON.parse(j) }, undefined, true);
+    else if (was) { sendObj('ptr', { t: 'laser', off: true }); }   // 끝 신호는 확실히 보낸다
 }
 function viewState() {
     let w = 0, h = 0, sy = 0; try { w = fwin().innerWidth; h = fwin().innerHeight; sy = Math.round(fwin().scrollY); } catch {}
@@ -436,6 +451,32 @@ function onMyPermissions() {
     }
 }
 
+/* ---------- 수업 중 신호·출석 (20초마다) ---------- */
+let ended = false;
+function beat(state) {
+    if (!nonce) return Promise.resolve(null);
+    const body = new URLSearchParams({ action: 'yj_live_beat', course, state, _wpnonce: nonce });
+    if (state === 'leave') { try { navigator.sendBeacon(ajax, body); } catch {} return Promise.resolve(null); }
+    return fetch(ajax, { method: 'POST', credentials: 'same-origin', body }).then(r => r.ok ? r.json() : null).catch(() => null);
+}
+addEventListener('pagehide', () => { if (!ended) beat('leave'); });
+function classOver(text) {
+    if (ended) return; ended = true;
+    const over = el('div', 'yjl-over', text); stage.style.position = 'relative'; stage.append(over);
+    setStatus('수업 종료', 'off');
+    try { room.localParticipant.setMicrophoneEnabled(false); } catch {}
+    setTimeout(() => { try { room.disconnect(); } catch {} }, 800);
+    setTimeout(() => { location.href = startUrl; }, 4000);
+}
+endBtn.onclick = async () => {
+    if (!confirm('수업을 끝낼까요?\n수강생 화면이 모두 닫히고, 강좌 화면의 "수업 중" 표시가 꺼집니다.')) return;
+    endBtn.disabled = true;
+    await sendObj('ctl', { t: 'end' });
+    await beat('end');
+    try { await lkAdmin('DeleteRoom', {}); } catch {}      // 서버에서 방을 닫아 남은 연결도 끊는다
+    classOver('수업을 끝냈습니다. 출석 기록은 강좌 화면의 "판서 Live" → "출석 기록"에서 받을 수 있습니다.');
+};
+
 /* ---------- 연결 ---------- */
 async function connect() {
     setStatus('입장 확인 중');
@@ -466,8 +507,10 @@ async function connect() {
             if (m.t === 'play' && !m.on && listening) { setListen(false); addChat('', '강사가 이 기기의 소리를 껐습니다(하울링 방지). 이어폰을 끼고 "소리 듣기"를 누르면 다시 들립니다.', false, true); }
             else if (m.t === 'hand-down' && hand) setHand(false);
             else if (m.t === 'ask') sendState();
+            else if (m.t === 'end') classOver('강사가 수업을 끝냈습니다. 잠시 뒤 교재 화면으로 돌아갑니다.');
             return;
         }
+        if (topic === 'ptr') { const E = engine(); if (E && E.showLaser && engineReady) { try { E.showLaser(m.off || m.path !== framePath() ? null : m); } catch {} } return; }
         if (topic === 'view') { want = m; applyView(); }
         else if (topic === 'pen') onPen(m);
         else if (topic === 'ink') onInk(m);
@@ -478,18 +521,24 @@ async function connect() {
     room.on(LK.RoomEvent.ParticipantPermissionsChanged, (prev, p) => { if (p === room.localParticipant || p?.isLocal) { if (role === 'student') onMyPermissions(); } else renderPeers(); });
     room.on(LK.RoomEvent.ActiveSpeakersChanged, () => renderPeers());
     room.on(LK.RoomEvent.TrackMuted, () => renderPeers()); room.on(LK.RoomEvent.TrackUnmuted, () => renderPeers());
-    room.on(LK.RoomEvent.Disconnected, () => setStatus('연결 끊김 · 새로고침하세요', 'err'));
+    room.on(LK.RoomEvent.Disconnected, reason => {
+        if (ended) return;
+        if (reason === LK.DisconnectReason?.ROOM_DELETED) { classOver('수업이 끝났습니다. 잠시 뒤 교재 화면으로 돌아갑니다.'); return; }
+        setStatus('연결 끊김 · 새로고침하세요', 'err');
+    });
     room.on(LK.RoomEvent.Reconnecting, () => setStatus('다시 연결 중', 'warn'));
     room.on(LK.RoomEvent.Reconnected, () => { setStatus(role === 'teacher' ? '수업 중 (판서 송출)' : '강사 판서를 받는 중', 'on'); if (role === 'student') sendObj('ctl', { t: 'hello' }); });
     try { await room.connect(info.url, info.token); }
     catch (e) { setStatus('실시간 서버에 연결하지 못했습니다: ' + (e.message || e), 'err'); return; }
     count();
     setStatus(role === 'teacher' ? '수업 중 (판서 송출)' : '강사 판서를 받는 중', 'on');
+    beat('on'); setInterval(() => { if (!ended) beat('on'); }, 20000);
     if (role === 'teacher') {
-        setInterval(teacherTick, 250); setInterval(() => teacherView(), 1000); setInterval(teacherPen, 80);
+        setInterval(teacherTick, 250); setInterval(() => teacherView(), 1000); setInterval(teacherPen, 80); setInterval(teacherLaser, 50);
         setInterval(() => teacherView(true), 5000);        // 늦게 들어온 수강생도 따라오도록 5초마다 현재 화면 알림
         if (engineReady) onEngine();
-        micBtn.hidden = false; adminBtn.hidden = false; admin.hidden = false;
+        micBtn.hidden = false; adminBtn.hidden = false; admin.hidden = false; endBtn.hidden = false;
+        if (nonce) { attA.hidden = false; attA.href = ajax + '?action=yj_live_attendance&course=' + encodeURIComponent(course) + '&_wpnonce=' + encodeURIComponent(nonce); }
         sendObj('ctl', { t: 'ask' });                     // 강사가 새로고침해도 수강생 상태(듣는 중·손 듦)를 다시 받는다
         renderPeers(); setInterval(renderPeers, 1000);
     } else {

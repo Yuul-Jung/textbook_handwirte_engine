@@ -43,7 +43,11 @@ rules = [
     ("busy:()=>!!live});",
      "busy:()=>!!live,"
      "liveStroke:()=>{if(!live?.s||!Array.isArray(live.s.points))return null;let x=live.s;try{x=bindPageStroke({...live.s,points:live.s.points.slice()});}catch{}return JSON.stringify(x);},"
-     "preview:o=>{const list=Array.isArray(o)?o:o?[o]:[];remotePreview=list.filter(x=>x&&typeof x==='object'&&Array.isArray(x.points)&&x.points.length&&validColor(x.color)&&drawTools.includes(x.tool)).slice(0,20);schedule();}});\n"
+     "preview:o=>{const list=Array.isArray(o)?o:o?[o]:[];remotePreview=list.filter(x=>x&&typeof x==='object'&&Array.isArray(x.points)&&x.points.length&&validColor(x.color)&&drawTools.includes(x.tool)).slice(0,20);schedule();},"
+     # 레이저 포인터: 강사는 현재 위치를 읽고, 수강생은 받은 위치에 표시(1.5초 동안 소식 없으면 사라짐)
+     "laser:()=>{if(!laserPoint||typeof laserPoint.anchor!=='string')return null;return JSON.stringify({anchor:laserPoint.anchor,point:[+laserPoint.point[0].toFixed(4),+laserPoint.point[1].toFixed(4)]});},"
+     "showLaser:o=>{if(!o||typeof o.anchor!=='string'||!Array.isArray(o.point)||!o.point.slice(0,2).every(v=>Number.isFinite(v)&&v>=0&&v<=1)){clearLaser();return;}"
+     "clearTimeout(laserTimer);laserPoint={anchor:o.anchor,point:[o.point[0],o.point[1],1]};try{drawLaser();}catch{laserPoint=null;}laserTimer=setTimeout(clearLaser,1500);}});\n"
      "        var remotePreview=[];", 1),
 ]
 out = src
