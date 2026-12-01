@@ -153,7 +153,7 @@ function onInk(m) {
     }
     scheduleApply();
 }
-let pen = null;
+let pen = null, lastApplied = '', engineApplied = null;
 function onPen(m) {
     const E = engine(); if (!E || !engineReady || !E.preview) return;
     if (m.t === 'start') { pen = m.path === framePath() ? m.s : null; }
@@ -177,7 +177,10 @@ function applyInk() {
     try {
         // 쓰던 획이 확정되어 들어왔으면 미리보기를 먼저 지우고 같은 화면 갱신에서 확정 획으로 바꾼다(겹쳐 진해지는 깜빡임 방지)
         if (pen && ink.map.has(pen.id)) { pen = null; try { E.preview(null); } catch {} }
-        E.restore({ ...ink.meta, boards: ink.boards, activeBoard: ink.activeBoard, strokes: ink.order.map(id => ink.map.get(id)).filter(Boolean) });
+        const payload = { ...ink.meta, boards: ink.boards, activeBoard: ink.activeBoard, strokes: ink.order.map(id => ink.map.get(id)).filter(Boolean) };
+        const key = JSON.stringify(payload);
+        if (key === lastApplied && engineApplied === E) return;   // 바뀐 것이 없으면 다시 그리지 않는다
+        E.restore(payload); lastApplied = key; engineApplied = E;
         if (dot.dataset.state === 'warn') setStatus('강사 판서를 받는 중', 'on');
     } catch (e) { setStatus('강사 판서를 그리지 못했습니다: ' + (e.message || e), 'warn'); }
 }

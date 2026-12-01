@@ -19,7 +19,10 @@ rules = [
     ("        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({",
      "        // 판서 Live: 실시간 수업 연결 창구 (같은 출처의 수업 화면만 사용)\n"
      "        window.YJA_LIVE_ENGINE=Object.freeze({snapshot:()=>live?null:serializedPayload(),"
-     "restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);commit(next.strokes,next.boards,next.activeBoard);return true;},"
+     "restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);"
+     # 바뀌지 않은 획은 기존 객체를 그대로 써서 화면 요소를 다시 만들지 않는다(휴대폰 깜빡임 방지)
+     "const prev=new Map(strokes.map(x=>[x.id,x]));next.strokes=next.strokes.map(x=>{const q=prev.get(x.id);return q&&JSON.stringify(q)===JSON.stringify(x)?q:x;});"
+     "commit(next.strokes,next.boards,next.activeBoard);return true;},"
      "busy:()=>!!live});\n"
      "        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({", 1),
     ("            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;",
