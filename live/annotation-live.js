@@ -714,7 +714,7 @@ const b=el('button','',String(n));b.type='button';b.setAttribute('aria-label','�
         const backToLesson=navButton('교재로 돌아가기',()=>{if(!board.hidden)boardButton.click();});
         backToLesson.classList.add('yja-board-back');backToLesson.textContent='← 교재로 돌아가기';
         const saveThis=navButton('현재 판서노트 저장',()=>openOutput('board'));saveThis.classList.add('yja-board-save');saveThis.title='지금 판서노트를 그림(PNG) 또는 PDF로 저장';
-        const saveAll=navButton('전체 판서노트 저장',()=>openOutput('boards'));saveAll.classList.add('yja-board-save');saveAll.title='모든 판서노트를 그림(PNG) 또는 PDF로 저장';
+        const saveAll=navButton('전체 판서노트 저장',()=>openOutput('courseBoards'));saveAll.classList.add('yja-board-save');saveAll.title='이 강좌 모든 장의 판서노트를 그림(PNG) 또는 PDF로 저장';
         // v52: 판서노트 화면에서 바로 되돌리기·다시 실행·선택 삭제
         const boardUndo=navButton('되돌리기',()=>history(false));boardUndo.classList.add('yja-board-edit');boardUndo.textContent='↶ 되돌리기';boardUndo.title='마지막 판서 되돌리기 (Ctrl+Z)';
         const boardRedo=navButton('다시 실행',()=>history(true));boardRedo.classList.add('yja-board-edit');boardRedo.textContent='↷ 다시 실행';boardRedo.title='되돌린 판서 다시 실행';
@@ -836,10 +836,19 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), ...(s.tool==='image'?{src:s.src}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
                 throw Error('잘못된 좌표'); return p.slice(); }) }; }); return {...pageData,strokes:validated}; }
         // v12: retain the exact loaded value; never silently replace a changed or corrupt record.
-        let storedRaw = null, corruptRaw = null;
+        let storedRaw = null, corruptRaw = null, inherited = 0;
         try {
             const raw = store.getItem(key); storedRaw = raw;
             if (raw !== null){try{const loaded=validate(JSON.parse(raw));({strokes,boards,activeBoard}=loaded);}catch(e){corruptRaw=raw;throw e;}}
+            else if(!serverManaged){
+                // v55: 교재 내용이 바뀌면(개정) 저장 이름이 달라져 그 쪽 판서가 모두 안 보였다. 같은 장의 이전 개정 판서를 이어받는다.
+                //      이전 개정 저장값은 지우지 않는다(백업). 바뀐 부분 위의 판서는 기존 배치 검사가 그대로 숨긴다.
+                const prefix=key.slice(0,key.indexOf('['));let best=null;
+                try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(!k||!k.startsWith(prefix)||k===key)continue;
+                    try{const a=JSON.parse(k.slice(prefix.length));if(!Array.isArray(a)||a[0]!==course||a[1]!==chapter)continue;
+                        const d=validate({...JSON.parse(localStorage.getItem(k)),revision});if(!best||d.strokes.length>best.strokes.length)best=d;}catch{}}}catch{}
+                if(best&&best.strokes.length){({strokes,boards,activeBoard}=best);inherited=best.strokes.length;}
+            }
             syncBoard();
         }
         catch (e) {
@@ -848,6 +857,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         }
         let storageBlocked = saveFailed;
         if(storageBlocked)syncBoard();
+        if(inherited&&!saveFailed)setTimeout(()=>status(`교재가 바뀌어 이전 판의 판서 ${inherited}개를 이어받음 · 바뀐 부분 위 판서는 숨김`),600);
         function save() { dirty = true; if (storageBlocked) {
             saveFailed = true;
             return;
@@ -954,7 +964,10 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                         g.x+p.l*w>=-1&&g.y+p.t*h>=-1&&g.x+p.r*w<=current.w+1&&g.y+p.b*h<=current.h+1)result=g;
                 }
             }else{
-                const state=anchorState(s.anchor,cache);if(state&&sameLayout(state.n,s.layout))result=state.g;
+                const state=anchorState(s.anchor,cache);
+                // v55: 판서노트는 빈 종이라 '배치'가 없다. 창 크기가 바뀌어도 숨기지 않고, 쓴 때의 가로세로 비율 그대로
+                //      지금 판서노트 너비에 맞춰 키우거나 줄인다(이전에는 창 크기가 1px만 달라도 판서노트 판서가 모두 숨겨졌다).
+                if(state)result=isBoardId(s.anchor)?boardFrame(state.g,s.layout):sameLayout(state.n,s.layout)?state.g:null;
             }
             // 판서 Live 수강생 화면: 글꼴·기기 차이로 배치가 조금 달라도 강사 판서를 가까운 자리에 그린다(보기 전용).
             if(!result&&window.YJA_LIVE_LENIENT){
@@ -964,6 +977,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             // Live strokes mutate points and must not be cached across events.
             cache.set(s,result);return result;
         }
+        function boardFrame(g,layout){const W=layout?.[0],H=layout?.[1];return W>0&&H>0?{x:g.x,y:g.y,w:g.w,h:g.w*H/W}:g;}
         function matches(s,cache){return !!strokeGeometry(s,cache instanceof Map?cache:new Map());}
         const geometryKey=({g,n})=>JSON.stringify([g.x,g.y,g.w,g.h,n]);
         function xy(s, r = geometry(s.anchor)) { const pts=s.points.map(p => [r.x + p[0] * r.w, r.y + p[1] * r.h, p[2]]);return s.tool==='pen'&&s.smooth?smoothPoints(pts):pts; }
@@ -1005,6 +1019,36 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         }
         // (추가) 선택 상자는 원본 필기에 포함되지 않는 임시 UI 레이어.
         // v10: local, read-only export snapshots. Never change the active page or stored strokes.
+        // v55: 판서는 장(HTML 파일)마다 따로 저장된다. '모든 장의 판서노트'는 이 쪽의 장 목록 링크로 같은 강좌의 장을 찾아
+        //      브라우저에 저장된 각 장의 판서노트를 읽어 온다(다른 장 저장값은 읽기만 하고 고치지 않는다).
+        async function courseBoardSets(){
+            const sha=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),n=>n.toString(16).padStart(2,'0')).join('');
+            const norm=u=>u.origin+u.pathname.replace(/\/index\.html$/,'/')+u.search;
+            const here=norm(new URL(location.href)),pages=new Map();   // 장 식별값 → {title, order, url}
+            const links=[...document.querySelectorAll('a[href]')].filter(a=>!a.closest('.yja-ui,.yja-board-nav,.yja-output-dialog'));
+            let order=0;
+            for(const a of links){
+                let u;try{u=new URL(a.getAttribute('href'),location.href);}catch{continue;}
+                if(u.origin!==location.origin||!/(\.html?|\/)$/.test(u.pathname))continue;
+                const n=norm(u);if(n===here)continue;
+                const id=await sha(n);if(pages.has(id))continue;
+                const label=[...a.childNodes].map(x=>(x.textContent||'').trim()).filter(Boolean).join(' ').replace(/\s+/g,' ').slice(0,40);   // '02'+'Clock' → '02 Clock'
+                pages.set(id,{title:label||u.pathname.split('/').pop(),order:order++,url:n});
+            }
+            const prefix=key.slice(0,key.indexOf('[')),found=new Map();
+            if(!serverManaged){
+                let n=0;try{n=localStorage.length;}catch{}
+                for(let i=0;i<n;i++){
+                    const k=localStorage.key(i);if(!k||!k.startsWith(prefix)||k===key)continue;
+                    let id;try{const a=JSON.parse(k.slice(prefix.length));if(!Array.isArray(a)||a[0]!==course||a[1]===chapter||!pages.has(a[1]))continue;id=a[1];}catch{continue;}
+                    let data;try{const o=JSON.parse(localStorage.getItem(k));data=validate({...o,course,chapter,revision});}catch{continue;}   // 정상 불러오기와 같은 검사
+                    const boardIds=new Set(data.boards.map(b=>b.id)),used=data.strokes.filter(x=>boardIds.has(x.anchor));
+                    const prev=found.get(id);if(prev&&prev.used.length>=used.length)continue;   // 같은 장의 개정이 여럿이면 판서가 많은 쪽
+                    found.set(id,{...pages.get(id),boards:data.boards,used});
+                }
+            }
+            return [...found.values()].filter(c=>c.used.length).sort((a,b)=>a.order-b.order);
+        }
         function openOutput(preset){
             finish(false);clearLaser();
             if(document.querySelector('.yja-output-dialog'))return;
@@ -1014,7 +1058,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const settings=el('div','yja-output-settings');dialog.append(settings);
             function choice(label,options){const l=el('label','',label),s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option','',t);o.value=v;s.append(o);}l.append(s);settings.append(l);return s;}
             const lessonSections=sections.filter(e=>e!==board);
-            const scope=choice('출력 범위',[['chapter','교재 전체 (절별)'],['page','전체 배경 · 여백 포함'],...lessonSections.map(e=>['section:'+anchorId(e),e.querySelector('h2,h3')?.textContent||anchorId(e)]),['board','현재 판서노트'],['boards','전체 판서노트'],['all','교재 + 전체 판서노트']]);
+            const scope=choice('출력 범위',[['chapter','교재 전체 (절별)'],['page','전체 배경 · 여백 포함'],...lessonSections.map(e=>['section:'+anchorId(e),e.querySelector('h2,h3')?.textContent||anchorId(e)]),['board','현재 판서노트'],['boards','이 장의 판서노트'],['courseBoards','모든 장의 판서노트'],['all','교재 + 이 장의 판서노트']]);
             const ink=choice('판서 포함',[['yes','판서 포함'],['no','원본만']]);
             const quality=choice('이미지 해상도',[['1','표준 (1배)'],['2','고해상도 (2배)']]);
             const orientation=choice('PDF 용지',[['portrait','A4 세로'],['landscape','A4 가로']]);
@@ -1044,6 +1088,15 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                     if(v==='chapter'||v==='all')for(const e of lessonSections)targets.push({id:anchorId(e),e,title:e.querySelector('h2,h3')?.textContent||anchorId(e)});
                     if(v.startsWith('section:')){const e=anchors.get(v.slice(8));if(e)targets.push({id:anchorId(e),e,title:e.querySelector('h2,h3')?.textContent||anchorId(e)});}
                     if(['board','boards','all'].includes(v))for(const b of snapshotBoards.filter(b=>v!=='board'||b.id===activeBoard))targets.push({id:b.id,title:b.name,board:true});
+                    let otherChapters=0;
+                    if(v==='courseBoards'){
+                        // 이 장: 판서가 있는 판서노트만 / 다른 장: 저장소에서 읽은 판서노트
+                        const h1=document.querySelector('h1'),hereTitle=(h1?[...h1.childNodes].map(x=>(x.textContent||'').trim()).filter(Boolean).join(' '):document.title||'이 장').replace(/\s+/g,' ').trim().slice(0,40);
+                        for(const b of snapshotBoards)if(snapshotStrokes.some(s=>s.anchor===b.id))targets.push({id:b.id,title:hereTitle+' · '+b.name,board:true});
+                        const others=await courseBoardSets();otherChapters=others.length+(targets.length?1:0);
+                        for(const [ci,c] of others.entries())for(const b of c.boards){const items=c.used.filter(s=>s.anchor===b.id);if(items.length)targets.push({id:'ch'+(ci+1)+'-'+b.id.replace(/[^\w-]/g,'_').slice(-24),title:c.title+' · '+b.name,board:true,foreign:items});}
+                        if(!targets.length)throw Error('판서가 있는 판서노트가 없습니다. (다른 장의 판서노트는 이 쪽 장 목록에 있는 장만 찾습니다)');
+                    }
                     if(!targets.length)throw Error('출력할 범위가 없습니다.');
                     let pixels=0,omitted=0,shrunk=0;const outputs=[];
                     const pageInk=include&&pageEnabled?snapshotStrokes.filter(s=>s.anchor===PAGE_ANCHOR):[];
@@ -1071,18 +1124,34 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                                 }
                                 continue;
                             }
-                            let source=t.e;
+                            let source=t.e,boardInk=null;
                             if(t.board){
-                                if(t.id===activeBoard&&!board.hidden)source=board;
-                                else {stage=board.cloneNode(true);stage.hidden=false;stage.removeAttribute('data-yja-anchor');Object.assign(stage.style,{position:'fixed',left:'-100000px',top:'0',width:host.clientWidth+'px',margin:'0',pointerEvents:'none'});boardParent.append(stage);source=stage;}
+                                const boardAll=t.foreign||snapshotStrokes.filter(s=>s.anchor===t.id);boardInk=include?boardAll:[];   // 크기는 '원본만'이어도 판서 기준
+                                if(!t.foreign&&t.id===activeBoard&&!board.hidden)source=board;
+                                else {
+                                    // 보이지 않는 판서노트·다른 장 판서노트: 판서를 쓴 때의 너비(가장 많이 쓴 너비)로 빈 판서노트를 만든다
+                                    const widths=new Map();for(const s of boardAll){const W=s.layout?.[0];if(W>0)widths.set(W,(widths.get(W)||0)+1);}
+                                    const bw=[...widths].sort((a,b)=>b[1]-a[1])[0]?.[0]||(board.hidden?host.clientWidth:board.getBoundingClientRect().width);
+                                    const bh=Math.max(320,...boardAll.map(s=>s.layout?.[0]>0&&s.layout?.[1]>0?bw*s.layout[1]/s.layout[0]:0));
+                                    stage=board.cloneNode(true);stage.hidden=false;stage.removeAttribute('data-yja-anchor');
+                                    Object.assign(stage.style,{position:'fixed',left:'-100000px',top:'0',width:Math.round(bw)+'px',height:Math.ceil(bh)+'px',overflow:'hidden',boxSizing:'border-box',margin:'0',pointerEvents:'none'});
+                                    stage.querySelector('.yja-board-grid')?.style.setProperty('height','100%');
+                                    boardParent.append(stage);source=stage;
+                                }
                             }
                             const r=source.getBoundingClientRect(),w=Math.ceil(r.width),h=Math.ceil(r.height);
                             if(w<1||h<1||w*scale>8192||h*scale>8192||(pixels+=w*h*scale*scale)>40000000)throw Error('출력 크기 제한 초과 · 범위를 줄이거나 표준 해상도를 선택하세요.');
-                            const signature=layoutOfElement(source),candidates=include?snapshotStrokes.filter(s=>s.anchor===t.id):[];
-                            const valid=candidates.filter(s=>sameLayout(signature,s.layout));
-                            omitted+=candidates.length-valid.length;
-                            const extra=t.board?[]:pageValid.map(s=>{const g=strokeGeometry(s,exportCache);return {s,g:{...g,x:g.x+pageBox.left-r.left,y:g.y+pageBox.top-r.top}};});
-                            const snapshot=exportSection(source,valid,w,h,r.width,r.height,extra,snapshotStrokes);
+                            let valid=[],extra;
+                            if(t.board){
+                                // 판서노트 판서는 배치 검사 없이, 쓴 때의 비율대로 이 판서노트 너비에 맞춘다(화면과 같은 규칙)
+                                extra=boardInk.map(s=>({s,g:boardFrame({x:0,y:0,w:r.width,h:r.height},s.layout)}));
+                            }else{
+                                const signature=layoutOfElement(source),candidates=include?snapshotStrokes.filter(s=>s.anchor===t.id):[];
+                                valid=candidates.filter(s=>sameLayout(signature,s.layout));
+                                omitted+=candidates.length-valid.length;
+                                extra=pageValid.map(s=>{const g=strokeGeometry(s,exportCache);return {s,g:{...g,x:g.x+pageBox.left-r.left,y:g.y+pageBox.top-r.top}};});
+                            }
+                            const snapshot=exportSection(source,valid,w,h,r.width,r.height,extra,t.foreign||snapshotStrokes);
                             outputs.push({id:t.id,title:t.title,w,h,snapshot});
                         }finally{stage?.remove();}
                     }
@@ -1102,7 +1171,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                         pi.style.width=(mm*o.w)+'mm';pi.style.height=(mm*o.h)+'mm';sheet.append(pi);printRoot.append(sheet);
                     }
                     print.disabled=false;
-                    message.textContent=`${ready.length}개 출력 준비 · ${include?'판서 포함':'원본만'}${omitted?` · 배치 불일치 판서 ${omitted}개 제외`:''}${pageInk.length&&v!=='page'?` · 전체 판서 중 절 밖 여백은 PNG/PDF 제외 (JSON 보존)${pageInk.length!==pageValid.length?' · 배치 불일치 전체 판서 '+(pageInk.length-pageValid.length)+'개 제외':''}`:''}${shrunk?` · 긴 절 ${shrunk}개 축소 (PNG는 원래 비율)`:''}`;
+                    message.textContent=`${ready.length}개 출력 준비${v==='courseBoards'?` (${otherChapters}개 장의 판서노트)`:''} · ${include?'판서 포함':'원본만'}${omitted?` · 배치 불일치 판서 ${omitted}개 제외`:''}${pageInk.length&&v!=='page'?` · 전체 판서 중 절 밖 여백은 PNG/PDF 제외 (JSON 보존)${pageInk.length!==pageValid.length?' · 배치 불일치 전체 판서 '+(pageInk.length-pageValid.length)+'개 제외':''}`:''}${shrunk?` · 긴 절 ${shrunk}개 축소 (PNG는 원래 비율)`:''}`;
                     message.dataset.warn=String(omitted>0||shrunk>0||(v!=='page'&&pageInk.length>0));
                 }catch(e){if(!closed){clear();message.textContent='출력 실패: '+e.message;message.dataset.warn='true';}}
                 finally{busy=false;if(!closed)for(const x of [scope,ink,quality,orientation,create])x.disabled=false;}
@@ -1190,7 +1259,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             if(!items.length){startMarquee(e,anchor,false);return;}
             const g=geometry(items[0].anchor),start=[(x-g.x)/g.w,(y-g.y)/g.h];
             // Work in the current coordinate frame; rebind moved page ink only on commit.
-            const base=items.map(s=>{if(s.anchor!==PAGE_ANCHOR)return s;const old=strokeGeometry(s,cache);return {...s,layout:layoutOf(s.anchor),points:s.points.map(p=>[clamp((old.x+p[0]*old.w-g.x)/g.w),clamp((old.y+p[1]*old.h-g.y)/g.h),p[2]])};});
+            const base=items.map(s=>{if(s.anchor!==PAGE_ANCHOR&&!isBoardId(s.anchor))return s;/* v55: 판서노트도 지금 크기 기준으로 다시 표현 */const old=strokeGeometry(s,cache);return {...s,layout:layoutOf(s.anchor),points:s.points.map(p=>[clamp((old.x+p[0]*old.w-g.x)/g.w),clamp((old.y+p[1]*old.h-g.y)/g.h),p[2]])};});
             let pivot=null;if(corner>=0){const b=pointBounds(base.flatMap(s=>s.points));pivot=[[b.r,b.b],[b.l,b.b],[b.l,b.t],[b.r,b.t]][corner];}
             live.transform={original:items,base,next:base,start,pivot};drawSelection();refresh();
         }
@@ -1828,6 +1897,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_LIVE_V1', {value: Object.freeze({version:'54.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_LIVE_V1', {value: Object.freeze({version:'55.0.0',toggle}),configurable:false});
 toggle();
 })();
