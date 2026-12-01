@@ -22,6 +22,13 @@ rules = [
      "restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);commit(next.strokes,next.boards,next.activeBoard);return true;},"
      "busy:()=>!!live});\n"
      "        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({", 1),
+    ("            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;",
+     "            // 판서 Live 수강생 화면: 글꼴·기기 차이로 배치가 조금 달라도 강사 판서를 가까운 자리에 그린다(보기 전용).\n"
+     "            if(!result&&window.YJA_LIVE_LENIENT){\n"
+     "                if(s.anchor===PAGE_ANCHOR&&s.layout[2]===-26&&s.layout.length===9){const [w,h,,index,x,y]=s.layout;const ref=pageBands(cache).entries.find(e=>e.i===index);if(ref&&w>0&&h>0)result={x:ref.g.x-x,y:ref.g.y-y,w,h};}\n"
+     "                else{const state=anchorState(s.anchor,cache);if(state)result=state.g;}\n"
+     "            }\n"
+     "            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;", 1),
 ]
 out = src
 for old, new, count in rules:

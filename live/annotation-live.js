@@ -937,6 +937,11 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             }else{
                 const state=anchorState(s.anchor,cache);if(state&&sameLayout(state.n,s.layout))result=state.g;
             }
+            // 판서 Live 수강생 화면: 글꼴·기기 차이로 배치가 조금 달라도 강사 판서를 가까운 자리에 그린다(보기 전용).
+            if(!result&&window.YJA_LIVE_LENIENT){
+                if(s.anchor===PAGE_ANCHOR&&s.layout[2]===-26&&s.layout.length===9){const [w,h,,index,x,y]=s.layout;const ref=pageBands(cache).entries.find(e=>e.i===index);if(ref&&w>0&&h>0)result={x:ref.g.x-x,y:ref.g.y-y,w,h};}
+                else{const state=anchorState(s.anchor,cache);if(state)result=state.g;}
+            }
             // Live strokes mutate points and must not be cached across events.
             cache.set(s,result);return result;
         }

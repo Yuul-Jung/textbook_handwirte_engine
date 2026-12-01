@@ -73,10 +73,11 @@ let engineReady = false;
 function injectEngine() {
     engineReady = false;
     const d = fdoc(); if (!d || !d.head) return;
-    if (role === 'student') {   // 수강생: 도구함 숨김(보기 전용)
+    if (role === 'student') {   // 수강생: 도구함 숨김(보기 전용), 휴대폰 글자 자동 확대 끔, 배치가 조금 달라도 판서 표시
         const st = d.createElement('style');
-        st.textContent = '.yja-ui,.yja-edge-tab{display:none!important}.yja-board-nav button:not(.yja-board-back){display:none!important}';
+        st.textContent = 'html{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}.yja-ui,.yja-edge-tab{display:none!important}.yja-board-nav button:not(.yja-board-back){display:none!important}';
         d.head.append(st);
+        try { fwin().YJA_LIVE_LENIENT = true; } catch {}
     }
     const s = d.createElement('script'); s.src = engineUrl + '?t=' + Date.now(); s.referrerPolicy = 'no-referrer';
     d.head.append(s);
