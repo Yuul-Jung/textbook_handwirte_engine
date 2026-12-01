@@ -1150,13 +1150,13 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             // v25: visible ink is editable regardless of the current drawing scope.
             // Groups remain within one coordinate anchor; cross-anchor shift starts a new group.
             const cache=new Map(),old=selectedItems(),hit=()=>strokes.slice().reverse().find(s=>matches(s,cache)&&strokeHit(s.tool,xy(s,strokeGeometry(s,cache)),s.width,x,y));
-            if(e.shiftKey){const s=hit();if(s){if(old.some(item=>item.anchor!==s.anchor)||old.length!==selected.size)selected.clear();if(selected.has(s.id))selected.delete(s.id);else selected.add(s.id);}finish(false);return;}
+            if(e.shiftKey){const s=hit();if(s){if(old.some(item=>item.anchor!==s.anchor)||old.length!==selected.size)selected.clear();if(selected.has(s.id))selected.delete(s.id);else selected.add(s.id);finish(false);return;}startMarquee(e,anchor,true);return;}
             let items=[],corner=-1;
             if(old.length){const b=selectionBox(old);if(b.resizable)corner=handles(b).findIndex(([hx,hy])=>Math.hypot(x-hx,y-hy)<=12);
                 if(corner>=0||(x>=b.l&&x<=b.r&&y>=b.t&&y<=b.b))items=old;}
             if(!items.length){const s=hit();if(s)items=[s];}
             selected=new Set(items.map(s=>s.id));
-            if(!items.length){finish(false);return;}
+            if(!items.length){startMarquee(e,anchor,false);return;}
             const g=geometry(items[0].anchor),start=[(x-g.x)/g.w,(y-g.y)/g.h];
             // Work in the current coordinate frame; rebind moved page ink only on commit.
             const base=items.map(s=>{if(s.anchor!==PAGE_ANCHOR)return s;const old=strokeGeometry(s,cache);return {...s,layout:layoutOf(s.anchor),points:s.points.map(p=>[clamp((old.x+p[0]*old.w-g.x)/g.w),clamp((old.y+p[1]*old.h-g.y)/g.h),p[2]])};});
@@ -1173,7 +1173,10 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         }
         function lassoPoint(e){const r=rectOf(live.anchor),g=geometry(live.anchor);return [g.x+clamp((e.clientX-r.left)/r.width)*r.width,g.y+clamp((e.clientY-r.top)/r.height)*r.height];}
         function drawLasso(){layer.querySelector('[data-yja-lasso]')?.remove();if(!live?.lasso)return;layer.append(svg('polygon',{'data-yja-lasso':'',points:live.lasso.map(p=>p.join(',')).join(' '),fill:'#1764d2','fill-opacity':'.09',stroke:'#1764d2','stroke-width':1.5,'stroke-dasharray':'5 3','pointer-events':'none'}));}
+        // v51: 편집 도구에서 빈 곳을 끌면 사각형 범위 선택(Shift: 기존 선택에 추가). 선택한 것은 함께 옮기고·크기 바꾸고·Delete로 지운다.
+        function startMarquee(e,anchor,add){live.activeTool='lasso';live.marquee=true;const p=lassoPoint(e);live.mstart=p;live.lasso=[p];live.layout=layoutOf(anchor);live.add=add;drawLasso();refresh();}
         function lassoMove(e){if(!live.lasso)return;if(!matches({anchor:live.anchor,layout:live.layout})){finish(false);return;}
+            if(live.marquee){const p=lassoPoint(e),a=live.mstart;live.lasso=[a,[p[0],a[1]],p,[a[0],p[1]]];drawLasso();return;}
             const p=lassoPoint(e),a=live.lasso.at(-1);if(Math.hypot(p[0]-a[0],p[1]-a[1])>=3){if(live.lasso.length>=256)live.lasso=live.lasso.filter((_,i)=>i%2===0);live.lasso.push(p);}drawLasso();}
         function completeLasso(l){
             if(!matches({anchor:l.anchor,layout:l.layout}))return;
@@ -1764,6 +1767,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'50.1.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'51.0.0',toggle}),configurable:false});
 toggle();
 })();
