@@ -112,6 +112,22 @@ function teacherTick() {
     lastMap = map; lastOrder = order;
     sendObj('ink', msg);
 }
+/* 강사가 쓰는 중인 획: 펜을 떼기 전에도 0.08초마다 새 점만 보낸다 */
+let penId = null, penSent = 0;
+function teacherPen() {
+    const E = engine(); if (!E || !engineReady || !E.liveStroke) return;
+    const j = E.liveStroke();
+    if (!j) { if (penId) { sendObj('pen', { t: 'end', id: penId }); penId = null; } return; }
+    const st = JSON.parse(j);
+    if (st.id !== penId) {
+        if (penId) sendObj('pen', { t: 'end', id: penId });
+        penId = st.id; penSent = st.points.length;
+        sendObj('pen', { t: 'start', path: framePath(), s: st }); return;
+    }
+    if (st.tool === 'pen' || st.tool === 'highlight') {
+        if (st.points.length > penSent) { sendObj('pen', { t: 'add', id: penId, from: penSent, pts: st.points.slice(penSent) }); penSent = st.points.length; }
+    } else sendObj('pen', { t: 'shape', id: penId, pts: st.points });   // 직선·사각형 등은 두 점만 바뀐다
+}
 function viewState() {
     let w = 0, h = 0, sy = 0; try { w = fwin().innerWidth; h = fwin().innerHeight; sy = Math.round(fwin().scrollY); } catch {}
     return { t: 'view', path: framePath(), y: Math.round(scrollRatio() * 10000) / 10000, sy, w, h, board: boardOpen() };
@@ -136,6 +152,16 @@ function onInk(m) {
         ink.order = ink.order.filter(id => ink.map.has(id));
     }
     scheduleApply();
+}
+let pen = null;
+function onPen(m) {
+    const E = engine(); if (!E || !engineReady || !E.preview) return;
+    if (m.t === 'start') { pen = m.path === framePath() ? m.s : null; }
+    else if (!pen || pen.id !== m.id) return;
+    else if (m.t === 'add') { if (m.from === pen.points.length) pen.points.push(...m.pts); }
+    else if (m.t === 'shape') pen.points = m.pts;
+    else if (m.t === 'end') { pen = null; }
+    try { E.preview(pen); } catch {}
 }
 function scheduleApply() { clearTimeout(applyTimer); applyTimer = setTimeout(applyInk, 60); }
 function applyInk() {
@@ -215,6 +241,7 @@ async function connect() {
         }
         if (!fromTeacher) return;               // 수강생 화면은 강사 데이터만 따른다
         if (topic === 'view') { want = m; applyView(); }
+        else if (topic === 'pen') onPen(m);
         else if (topic === 'ink') onInk(m);
     });
     const count = () => { people.textContent = '접속 ' + (room.remoteParticipants.size + 1) + '명'; };
@@ -228,7 +255,7 @@ async function connect() {
     count();
     setStatus(role === 'teacher' ? '수업 중 (판서 송출)' : '강사 판서를 받는 중', 'on');
     if (role === 'teacher') {
-        setInterval(teacherTick, 250); setInterval(() => teacherView(), 1000);
+        setInterval(teacherTick, 250); setInterval(() => teacherView(), 1000); setInterval(teacherPen, 80);
         setInterval(() => teacherView(true), 5000);        // 늦게 들어온 수강생도 따라오도록 5초마다 현재 화면 알림
         if (engineReady) onEngine();
     } else {

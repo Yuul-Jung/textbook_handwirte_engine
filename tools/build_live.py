@@ -29,6 +29,17 @@ rules = [
      "                else{const state=anchorState(s.anchor,cache);if(state)result=state.g;}\n"
      "            }\n"
      "            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;", 1),
+    # 강사가 쓰는 중인 획을 수강생 화면에 미리 그리기 (저장·실행 취소 기록에는 남기지 않음)
+    ("for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso'])",
+     "for(const attr of ['data-yja-live','data-yja-remote','data-yja-laser','data-yja-selection','data-yja-lasso'])", 1),
+    ("if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}",
+     "if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}\n"
+     "            if(remotePreview&&matches(remotePreview,cache)){try{const node=graphic(remotePreview,strokeGeometry(remotePreview,cache));node.setAttribute('data-yja-remote','');layer.append(node);}catch{}}", 1),
+    ("busy:()=>!!live});",
+     "busy:()=>!!live,"
+     "liveStroke:()=>live?.s&&Array.isArray(live.s.points)?JSON.stringify(live.s):null,"
+     "preview:o=>{remotePreview=o&&typeof o==='object'&&Array.isArray(o.points)&&o.points.length&&validColor(o.color)&&drawTools.includes(o.tool)?o:null;schedule();}});\n"
+     "        var remotePreview=null;", 1),
 ]
 out = src
 for old, new, count in rules:

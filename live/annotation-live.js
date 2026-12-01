@@ -1202,7 +1202,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             syncPageLayer();
             const cache=new Map(),shown=[],keep=new Set(),previews=new Map((live?.transform?.next||[]).map(s=>[s.id,s]));layoutHidden=0;
             // Remove only ephemeral overlays; committed SVG nodes survive ordinary edits.
-            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso'])layer.querySelector('['+attr+']')?.remove();
+            for(const attr of ['data-yja-live','data-yja-remote','data-yja-laser','data-yja-selection','data-yja-lasso'])layer.querySelector('['+attr+']')?.remove();
             for(const s of strokes){if(!matches(s,cache)){if(!(isBoardId(s.anchor)&&(board.hidden||s.anchor!==activeBoard)))layoutHidden++;continue;}
                 const item=previews.get(s.id)||s,g=strokeGeometry(item,cache)||geometry(item.anchor),k=JSON.stringify([g.x,g.y,g.w,g.h]);let entry=nodeCache.get(s.id);
                 if(!entry||entry.item!==item||entry.k!==k){const node=graphic(item,g);if(entry)entry.node.remove();entry={item,k,node};nodeCache.set(s.id,entry);}
@@ -1214,6 +1214,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 for(let i=0;i<shown.length;i++){const at=layer.children[i];if(at!==shown[i])layer.insertBefore(shown[i],at||null);}
             }
             if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}
+            if(remotePreview&&matches(remotePreview,cache)){try{const node=graphic(remotePreview,strokeGeometry(remotePreview,cache));node.setAttribute('data-yja-remote','');layer.append(node);}catch{}}
             drawLaser();drawSelection();drawLasso();refresh();
         }
         let raf = 0;
@@ -1515,7 +1516,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         refresh();
         // v19: the trusted same-origin sync adapter can use validated snapshots only.
         // 판서 Live: 실시간 수업 연결 창구 (같은 출처의 수업 화면만 사용)
-        window.YJA_LIVE_ENGINE=Object.freeze({snapshot:()=>live?null:serializedPayload(),restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);commit(next.strokes,next.boards,next.activeBoard);return true;},busy:()=>!!live});
+        window.YJA_LIVE_ENGINE=Object.freeze({snapshot:()=>live?null:serializedPayload(),restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);commit(next.strokes,next.boards,next.activeBoard);return true;},busy:()=>!!live,liveStroke:()=>live?.s&&Array.isArray(live.s.points)?JSON.stringify(live.s):null,preview:o=>{remotePreview=o&&typeof o==='object'&&Array.isArray(o.points)&&o.points.length&&validColor(o.color)&&drawTools.includes(o.tool)?o:null;schedule();}});
+        var remotePreview=null;
         if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({
             snapshot:()=>live?null:serializedPayload(),
             restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);commit(next.strokes,next.boards,next.activeBoard);return serializedPayload();},
