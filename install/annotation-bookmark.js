@@ -1556,6 +1556,10 @@ const edgeCss = `
 .yja-board-nav button.yja-board-back:hover{background:#b93d0c!important}
 .yja-board-nav button.yja-board-save{order:-1;background:#0f6b3a!important;color:#fff!important;border:1px solid #0a4f2a!important;font-weight:700}
 .yja-board-nav button.yja-board-save:hover{background:#0c5a31!important}
+.yja-ui .yja-size-row{display:flex;align-items:center;gap:2px;grid-column:1/-1;border-top:1px solid #51545b;padding-top:4px;flex-wrap:wrap}
+.yja-ui .yja-size-row .yja-size-label{font-size:10px;color:#d5d7de;margin-right:2px;white-space:nowrap}
+.yja-ui .yja-size-row button{flex:1;min-width:0!important;min-height:24px!important;padding:1px!important;font-size:10px!important}
+.yja-ui[data-dock=bottom] .yja-size-row{flex-basis:auto;border-top:0;padding-top:0}
 .yja-ui button[aria-label="판서노트"] small{white-space:nowrap!important;font-size:9.5px!important;letter-spacing:-.4px}
 .yja-board-nav button.yja-board-back:focus-visible{outline:3px solid #15171c;outline-offset:2px}
 /* v45: direct text editing and local note actions, no modal backdrop. */
@@ -1627,7 +1631,36 @@ function installEdgeDrawer() {
   panel.addEventListener('focusout',()=>{queueMicrotask(later);});
   new MutationObserver(sync).observe(panel,{attributes:true,attributeFilter:['data-dock']});
   sync();
-  return {enable(value){enabled=value;held=null;last=null;keyboard=false;tab.hidden=!value;setOpen(false);}};
+  // v47: 도구함 글자 크기 — 자동(화면 높이에 맞춰 아래 여백까지 채움) · 12 · 16 · 20px.
+  const SIZE_KEY='yja-ui-text-size', BASE=11;
+  let sizeChoice='auto';
+  try{const v=localStorage.getItem(SIZE_KEY);if(['auto','12','16','20'].includes(v))sizeChoice=v;}catch(e){}
+  const sizeRow=document.createElement('div');sizeRow.className='yja-size-row';sizeRow.setAttribute('role','group');sizeRow.setAttribute('aria-label','도구함 글자 크기');
+  const sizeLabel=document.createElement('span');sizeLabel.className='yja-size-label';sizeLabel.textContent='글자';sizeRow.append(sizeLabel);
+  const sizeButtons=[['auto','자동'],['12','12'],['16','16'],['20','20']].map(([v,t])=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.dataset.size=v;b.title=v==='auto'?'화면 높이에 맞춰 자동':'도구함 글자 '+v+'px';b.setAttribute('aria-label',v==='auto'?'도구함 글자 자동':'도구함 글자 '+v+'px');b.addEventListener('click',()=>{sizeChoice=v;try{localStorage.setItem(SIZE_KEY,v);}catch(e){}applySize();});sizeRow.append(b);return b;});
+  panel.append(sizeRow);
+  let sizing=false;
+  function applySize(){
+    if(sizing)return;sizing=true;
+    try{
+      for(const b of sizeButtons)b.setAttribute('aria-pressed',String(b.dataset.size===sizeChoice));
+      const vertical=side()!=='bottom'&&panel.dataset.collapsed!=='true';
+      panel.style.zoom='1';panel.style.maxHeight='';
+      let z=1;
+      if(sizeChoice!=='auto')z=Number(sizeChoice)/BASE;
+      else if(vertical){const natural=panel.scrollHeight,avail=document.documentElement.clientHeight-8;if(natural>0)z=Math.max(1,Math.min(1.9,avail/natural));}
+      z=Math.round(z*1000)/1000;panel.style.zoom=String(z);
+      // zoom은 max-height도 함께 키우므로 화면 밖으로 넘치지 않게 나눠 준다(넘치면 도구함 안에서 스크롤).
+      panel.style.maxHeight=side()==='bottom'?'':`calc((100dvh - 8px) / ${z})`;
+      panel.dataset.yjaTextSize=sizeChoice;
+    }finally{sizing=false;}
+  }
+  let sizeTimer=0;const sizeSoon=()=>{clearTimeout(sizeTimer);sizeTimer=setTimeout(applySize,60);};
+  window.addEventListener('resize',sizeSoon);
+  panel.addEventListener('click',e=>{if(!sizeRow.contains(e.target))sizeSoon();});
+  new MutationObserver(sizeSoon).observe(panel,{attributes:true,attributeFilter:['data-dock','data-collapsed','data-compact']});
+  applySize();
+  return {enable(value){enabled=value;held=null;last=null;keyboard=false;tab.hidden=!value;setOpen(false);if(value)sizeSoon();}};
 }
 
 async function toggle() {
@@ -1665,6 +1698,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'46.3.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'47.0.0',toggle}),configurable:false});
 toggle();
 })();
