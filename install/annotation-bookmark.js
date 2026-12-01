@@ -137,7 +137,7 @@ function loadCore() {
     const slotTypes=['pen','pen','pen','highlight'];
     function defaultPresets(){return {schema:1,slots:[{color:colors[0],width:2},{color:colors[1],width:3},{color:colors[2],width:4},{color:colors[4],width:8}],pen:1,highlight:3,shape:{color:colors[1],width:3}};}
     function validatePresets(v){
-        const style=x=>{if(!x||!validColor(x.color)||(x.opacity!==undefined&&!validOpacity(x.opacity))||!Number.isInteger(x.width)||x.width<1||x.width>12)throw Error('프리셋 색/굵기 오류');return {color:x.color.toLowerCase(),width:x.width,...(x.opacity===undefined?{}:{opacity:x.opacity})};};
+        const style=x=>{if(!x||!validColor(x.color)||(x.opacity!==undefined&&!validOpacity(x.opacity))||!Number.isInteger(x.width)||x.width<1||x.width>20)throw Error('프리셋 색/굵기 오류');return {color:x.color.toLowerCase(),width:x.width,...(x.opacity===undefined?{}:{opacity:x.opacity})};};
         if(!v||v.schema!==1||!Array.isArray(v.slots)||v.slots.length!==4||!Number.isInteger(v.pen)||v.pen<0||v.pen>2||v.highlight!==3)throw Error('프리셋 구조 오류');
         return {schema:1,slots:v.slots.map(style),pen:v.pen,highlight:3,shape:style(v.shape)};
     }
@@ -601,7 +601,8 @@ function loadCore() {
         opacityRange.addEventListener('input',()=>{const v=Number(opacityRange.value)/100;if(validOpacity(v))changeStyle({opacity:v});});
         // (추가) 자주 쓰는 굵기를 별도 메뉴 진입 없이 선택한다.
         const widths=el('div','yja-widths');cg.append(widths);const widthButtons=[];
-        for(const n of [1,2,3,4,6,8]){const b=el('button','',String(n));b.type='button';b.setAttribute('aria-label','굵기 '+n+' px');b.addEventListener('click',()=>setWidth(n));widths.append(b);widthButtons.push([n,b]);}
+        for(const n of [1,2,3,4,6,8,12,16,20]){  // v52: 굵은 펜 12·16·20 추가
+const b=el('button','',String(n));b.type='button';b.setAttribute('aria-label','굵기 '+n+' px');b.addEventListener('click',()=>setWidth(n));widths.append(b);widthButtons.push([n,b]);}
         const ug = group();ug.classList.add('yja-history-group');
         ug.classList.add('yja-sep');
         button(ug, 'undo', '취소', () => history(false));
@@ -635,7 +636,7 @@ function loadCore() {
         range.max = '12';
         range.value = '3';
         range.setAttribute('aria-label', '펜 굵기');
-        function setWidth(n){if(Number.isInteger(n)&&n>=1&&n<=12)changeStyle({width:n});}
+        function setWidth(n){if(Number.isInteger(n)&&n>=1&&n<=20)changeStyle({width:n});}
         range.oninput = () => setWidth(Number(range.value));
         more.append(wl, range);
         const pl = el('label');
@@ -694,10 +695,15 @@ function loadCore() {
         backToLesson.classList.add('yja-board-back');backToLesson.textContent='← 교재로 돌아가기';
         const saveThis=navButton('현재 판서노트 저장',()=>openOutput('board'));saveThis.classList.add('yja-board-save');saveThis.title='지금 판서노트를 그림(PNG) 또는 PDF로 저장';
         const saveAll=navButton('전체 판서노트 저장',()=>openOutput('boards'));saveAll.classList.add('yja-board-save');saveAll.title='모든 판서노트를 그림(PNG) 또는 PDF로 저장';
+        // v52: 판서노트 화면에서 바로 되돌리기·다시 실행·선택 삭제
+        const boardUndo=navButton('되돌리기',()=>history(false));boardUndo.classList.add('yja-board-edit');boardUndo.textContent='↶ 되돌리기';boardUndo.title='마지막 판서 되돌리기 (Ctrl+Z)';
+        const boardRedo=navButton('다시 실행',()=>history(true));boardRedo.classList.add('yja-board-edit');boardRedo.textContent='↷ 다시 실행';boardRedo.title='되돌린 판서 다시 실행';
+        const boardDel=navButton('선택 삭제',()=>{if(!['edit','lasso'].includes(tool))return;deleteSelection();});boardDel.classList.add('yja-board-edit','yja-board-del');boardDel.textContent='✕ 선택 삭제';boardDel.title='편집 도구로 고른 판서·그림 삭제 (Delete)';
+        boardNav.yjaSync=()=>{boardUndo.disabled=buttons.get('undo').disabled;boardRedo.disabled=buttons.get('redo').disabled;boardDel.disabled=buttons.get('deleteSelection').disabled||!['edit','lasso'].includes(tool);};
         function fitBoard(){if(board.hidden)return;const grid=board.querySelector('.yja-board-grid');if(!grid)return;
             const vh=document.documentElement.clientHeight,pad=board.offsetHeight-grid.offsetHeight;
             grid.style.height=Math.max(320,vh-boardNav.offsetHeight-pad)+'px';}
-        window.addEventListener('resize',()=>{if(!board.hidden){fitBoard();render();}});
+        window.addEventListener('resize',()=>{if(!board.hidden){fitBoard();render();showBoardTop();}});
         // 교재의 부드러운 스크롤(scroll-behavior:smooth)이 판서 화면 갱신에 끊겨 판서노트가 화면 밖에 남던 문제: 즉시 이동한다.
         function showBoardTop(){const go=()=>{if(board.hidden)return;const y=boardNav.getBoundingClientRect().top+window.scrollY;window.scrollTo({left:window.scrollX,top:y,behavior:'instant'});};go();requestAnimationFrame(()=>{go();setTimeout(go,120);});}
         const prevBoard=navButton('이전 판서노트',()=>switchBoard(boards[boards.findIndex(b=>b.id===activeBoard)-1]?.id));
@@ -806,7 +812,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function refreshRecovery(){recovery.hidden=!saveFailed;retry.disabled=storageBlocked;rawBackup.hidden=corruptRaw===null;recoveryText.textContent=storageBlocked?(corruptRaw!==null?'오류 원본 백업 · 정상 JSON 불러오기 가능':'저장 충돌/읽기 오류 · 백업 후 새로고침'):'저장 실패 · 재시도 또는 백업';}
         function payload() { return { schema: SCHEMA, course, chapter, revision, strokes, boards, activeBoard }; }
         function validate(o) { if (!o || o.schema !== SCHEMA || o.course !== course || o.chapter !== chapter || o.revision !== revision || !Array.isArray(o.strokes) || o.strokes.length > LIMIT)
-            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || (s.tool==='image'&&!validImageSrc(s.src)) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 12 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
+            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || (s.tool==='image'&&!validImageSrc(s.src)) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 20 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
             throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), ...(s.tool==='image'?{src:s.src}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
                 throw Error('잘못된 좌표'); return p.slice(); }) }; }); return {...pageData,strokes:validated}; }
         // v12: retain the exact loaded value; never silently replace a changed or corrupt record.
@@ -850,7 +856,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function setNavigation(v){if(navHeld===v)return;finish(false);clearLaser();navHeld=v;drawSelection();refresh();}
         function refresh() { if(pageButton){pageButton.querySelector('small').textContent=pageMode?'전체 판서':'절별 판서';pageButton.setAttribute('aria-label',pageMode?'전체 판서':'절별 판서');pageButton.setAttribute('aria-pressed',String(pageMode));document.body.classList.toggle('yja-page-drawing',tool!=='select'&&visible&&!navHeld);document.body.classList.toggle('yja-page-pen-only',inputMode==='pen');} const hs=historyStore.stats();sessionInfo.textContent=`이력 ${hs.undo}/${hs.redo} · 보존 좌표 ${hs.points.toLocaleString('ko-KR')}/300,000 · 오래된 이력 정리 ${hs.evicted}회 · 저장 ${saveSuccesses}/${saveAttempts} · ${lastSaveMs.toFixed(1)}ms`; modeReadout.textContent=!visible?'판서 숨김':navHeld?'일시 탐색':tool==='select'?'읽기 모드':(tool==='pen'&&autoShape?'자동 도형':tool==='highlight'&&highlightShape!=='free'?'형광펜 · '+shapeNames[highlightShape]:buttons.get(tool).getAttribute('aria-label'))+' · '+(inputMode==='pen'?'펜만':'펜+마우스');modeReadout.dataset.active=String(tool!=='select'&&visible&&!navHeld); refreshRecovery(); buttons.get('autoShape').setAttribute('aria-pressed',String(autoShape&&tool==='pen'||tool==='highlight'&&highlightShape==='auto'));buttons.get('axisSnap').setAttribute('aria-pressed',String(axisSnap));refreshPresets(); const currentOpacity=styleFor(presetKey(tool)||lastInk).opacity??defaultOpacity(presetKey(tool)||lastInk);customColor.value=color;opacityRange.value=String(Math.round(currentOpacity*100));opacityText.textContent='불투명도 '+Math.round(currentOpacity*100)+'%'; range.value=String(width);wl.textContent='굵기 '+width; for(const [n,b] of widthButtons)b.setAttribute('aria-pressed',String(n===width)); if(!external){host.classList.toggle('yja-drawing', tool !== 'select' && visible && !navHeld); host.classList.toggle('yja-pen-only',inputMode==='pen');} modeButton.querySelector('small').textContent=inputMode==='both'?'혼합':'펜만';modeButton.setAttribute('aria-pressed',String(inputMode==='pen'));modeButton.setAttribute('aria-label',inputMode==='both'?'펜+마우스':'펜만 판서'); updateDiag(); layer.toggleAttribute('hidden', !visible); for (const t of ['select', 'edit', 'lasso', 'eraser', 'laser', ...drawTools.filter(t=>t!=='image')])
             buttons.get(t).setAttribute('aria-pressed', String((t === tool && !(t==='pen'&&autoShape))||(tool==='highlight'&&['line','rect','arrow','circle'].includes(t)&&highlightShape===t))); buttons.get('eye').setAttribute('aria-pressed', String(!visible)); for (const [c, b] of colorButtons)
-            b.setAttribute('aria-pressed', String(c === color)); buttons.get('undo').disabled = !undo.length; buttons.get('redo').disabled = !redo.length; buttons.get('deleteSelection').disabled=!selected.size||!visible||navHeld; const name = buttons.get(tool).textContent; status(saveFailed ? '저장 불가 · JSON 내보내기' : (!visible ? '판서 숨김' : navHeld ? '일시 탐색 · Space 해제' : name + ' · ' + strokes.length + '개' + (autoShape&&tool==='pen'?' · 자동 도형':tool==='highlight'&&highlightShape!=='free'?' · '+shapeNames[highlightShape]:'') + (axisSnap&&(autoShape&&tool==='pen'||['line','arrow'].includes(tool)||tool==='highlight'&&['auto','line','arrow'].includes(highlightShape))?' · 축 정렬':'') + (['edit','lasso'].includes(tool) ? (selected.size?' · 선택 '+selected.size+'개':tool==='lasso'?' · 영역 그리기':' · 획 선택'):'') + (layoutHidden ? ' · 배치 변경 숨김 ' + layoutHidden : '')), saveFailed || layoutHidden > 0); }
+            b.setAttribute('aria-pressed', String(c === color)); buttons.get('undo').disabled = !undo.length; buttons.get('redo').disabled = !redo.length; buttons.get('deleteSelection').disabled=!selected.size||!visible||navHeld; boardNav.yjaSync?.(); const name = buttons.get(tool).textContent; status(saveFailed ? '저장 불가 · JSON 내보내기' : (!visible ? '판서 숨김' : navHeld ? '일시 탐색 · Space 해제' : name + ' · ' + strokes.length + '개' + (autoShape&&tool==='pen'?' · 자동 도형':tool==='highlight'&&highlightShape!=='free'?' · '+shapeNames[highlightShape]:'') + (axisSnap&&(autoShape&&tool==='pen'||['line','arrow'].includes(tool)||tool==='highlight'&&['auto','line','arrow'].includes(highlightShape))?' · 축 정렬':'') + (['edit','lasso'].includes(tool) ? (selected.size?' · 선택 '+selected.size+'개':tool==='lasso'?' · 영역 그리기':' · 획 선택'):'') + (layoutHidden ? ' · 배치 변경 숨김 ' + layoutHidden : '')), saveFailed || layoutHidden > 0); }
         function physicalPageRect(){const r=document.body.getBoundingClientRect();return {left:-window.scrollX,top:-window.scrollY,width:document.documentElement.clientWidth,height:Math.max(document.documentElement.clientHeight,Math.ceil(r.bottom+window.scrollY))};}
         function lessonEnd(){return Math.max(0,...sections.filter(e=>e!==board).map(e=>e.getBoundingClientRect().bottom+window.scrollY));}
         function pageRect(){const r=physicalPageRect();if(boardPageBasis&&!board.hidden)r.height=Math.max(document.documentElement.clientHeight,Math.round(boardPageBasis.height+lessonEnd()-boardPageBasis.end));return r;}
@@ -1622,6 +1628,10 @@ const edgeCss = `
 .yja-board-nav button.yja-board-back:hover{background:#b93d0c!important}
 .yja-board-nav button.yja-board-save{order:-1;background:#0f6b3a!important;color:#fff!important;border:1px solid #0a4f2a!important;font-weight:700}
 .yja-board-nav button.yja-board-save:hover{background:#0c5a31!important}
+.yja-board-nav button.yja-board-edit{order:-1;background:#fff!important;color:#26233e!important;border:1px solid #8f8aa8!important;font-weight:700}
+.yja-board-nav button.yja-board-edit:hover:not(:disabled){background:#e2dff7!important}
+.yja-board-nav button.yja-board-del:not(:disabled){color:#a52232!important;border-color:#c9707c!important}
+.yja-board-nav{gap:5px!important;font-size:13px!important}.yja-board-nav button{padding:5px 8px!important;min-height:40px!important}.yja-board-nav button.yja-board-back{font-size:14px;padding:6px 12px!important}.yja-board-nav select,.yja-board-nav input{width:120px!important;min-height:40px!important}
 .yja-ui .yja-swatches button[data-tone=pastel],.yja-ui .yja-swatches button[data-tone=neon]{margin-top:6px!important}
 .yja-ui .yja-swatches button[data-tone=neon] i{box-shadow:0 0 0 1px #0006,0 0 5px currentColor}
 .yja-ui .yja-size-row{display:flex;align-items:center;gap:2px;grid-column:1/-1;border-bottom:1px solid #51545b;padding-bottom:4px;flex-wrap:wrap}
@@ -1767,6 +1777,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'51.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'52.0.0',toggle}),configurable:false});
 toggle();
 })();
