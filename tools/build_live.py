@@ -40,7 +40,7 @@ rules = [
      "            if(remotePreview&&matches(remotePreview,cache)){try{const node=graphic(remotePreview,strokeGeometry(remotePreview,cache));node.setAttribute('data-yja-remote','');layer.append(node);}catch{}}", 1),
     ("busy:()=>!!live});",
      "busy:()=>!!live,"
-     "liveStroke:()=>live?.s&&Array.isArray(live.s.points)?JSON.stringify(live.s):null,"
+     "liveStroke:()=>{if(!live?.s||!Array.isArray(live.s.points))return null;let x=live.s;try{x=bindPageStroke(live.s);}catch{}return JSON.stringify(x);},"
      "preview:o=>{remotePreview=o&&typeof o==='object'&&Array.isArray(o.points)&&o.points.length&&validColor(o.color)&&drawTools.includes(o.tool)?o:null;schedule();}});\n"
      "        var remotePreview=null;", 1),
 ]

@@ -125,8 +125,8 @@ function teacherPen() {
         sendObj('pen', { t: 'start', path: framePath(), s: st }); return;
     }
     if (st.tool === 'pen' || st.tool === 'highlight') {
-        if (st.points.length > penSent) { sendObj('pen', { t: 'add', id: penId, from: penSent, pts: st.points.slice(penSent) }); penSent = st.points.length; }
-    } else sendObj('pen', { t: 'shape', id: penId, pts: st.points });   // 직선·사각형 등은 두 점만 바뀐다
+        if (st.points.length > penSent) { sendObj('pen', { t: 'add', id: penId, from: penSent, pts: st.points.slice(penSent), layout: st.layout }); penSent = st.points.length; }
+    } else sendObj('pen', { t: 'shape', id: penId, pts: st.points, layout: st.layout });   // 직선·사각형 등은 두 점만 바뀐다
 }
 function viewState() {
     let w = 0, h = 0, sy = 0; try { w = fwin().innerWidth; h = fwin().innerHeight; sy = Math.round(fwin().scrollY); } catch {}
@@ -158,8 +158,8 @@ function onPen(m) {
     const E = engine(); if (!E || !engineReady || !E.preview) return;
     if (m.t === 'start') { pen = m.path === framePath() ? m.s : null; }
     else if (!pen || pen.id !== m.id) return;
-    else if (m.t === 'add') { if (m.from === pen.points.length) pen.points.push(...m.pts); }
-    else if (m.t === 'shape') pen.points = m.pts;
+    else if (m.t === 'add') { if (m.from === pen.points.length) pen.points.push(...m.pts); if (m.layout) pen.layout = m.layout; }
+    else if (m.t === 'shape') { pen.points = m.pts; if (m.layout) pen.layout = m.layout; }
     else if (m.t === 'end') {
         // 펜을 뗀 순간 미리보기를 지우면 확정 획이 오기 전 잠깐 비어 깜빡인다 → 확정 획이 올 때까지(최대 2초) 미리보기를 둔다
         pen.ended = true; const id = pen.id;
