@@ -1457,7 +1457,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         // v28: letter shortcuts also work after keyboard activation of our own toolbar buttons.
         // Space/Enter retain native button activation; other site controls are not hijacked.
         if (!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.repeat&&(!e.target.closest?.('a,button')||e.target.closest?.('.yja-ui button'))) { if(/^[1-4]$/.test(e.key)){e.preventDefault();choosePreset(Number(e.key)-1);return;}const k=e.key.toLowerCase(),shape=shapeShortcuts[k],t=shortcuts[k];if(shape){e.preventDefault();shapeTool(shape);return;}if(t){e.preventDefault();if(['eraser','laser','edit','lasso','text'].includes(t))toggleTransient(t);else setTool(t);return;} }
-        if((e.key==='Delete'||e.key==='Backspace')&&['edit','lasso'].includes(tool)&&selected.size&&(!e.target.closest?.('a,button')||e.target.closest?.('.yja-note-actions'))){e.preventDefault();deleteSelection();return;}
+        if((e.key==='Delete'||e.key==='Backspace')&&['edit','lasso'].includes(tool)&&selected.size&&(!e.target.closest?.('a,button')||e.target.closest?.('.yja-note-actions,.yja-ui button'))){e.preventDefault();deleteSelection();return;}
         if (tool === 'select')
             return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();
