@@ -687,7 +687,7 @@ function loadCore() {
         backToLesson.classList.add('yja-board-back');backToLesson.textContent='← 교재로 돌아가기';
         function fitBoard(){if(board.hidden)return;const grid=board.querySelector('.yja-board-grid');if(!grid)return;
             const vh=document.documentElement.clientHeight,pad=board.offsetHeight-grid.offsetHeight;
-            grid.style.height=Math.max(320,vh-boardNav.offsetHeight-8-pad)+'px';}
+            grid.style.height=Math.max(320,vh-boardNav.offsetHeight-pad)+'px';}
         window.addEventListener('resize',()=>{if(!board.hidden){fitBoard();render();}});
         // 교재의 부드러운 스크롤(scroll-behavior:smooth)이 판서 화면 갱신에 끊겨 백지가 화면 밖에 남던 문제: 즉시 이동한다.
         function showBoardTop(){const go=()=>{if(board.hidden)return;const y=boardNav.getBoundingClientRect().top+window.scrollY;window.scrollTo({left:window.scrollX,top:y,behavior:'instant'});};go();requestAnimationFrame(()=>{go();setTimeout(go,120);});}
@@ -1545,7 +1545,8 @@ const edgeCss = `
 .yja-text-dialog :is(button,select,textarea):focus-visible{outline:2px solid #9dceff;outline-offset:2px}
 /* v46: 백지 전체 화면 채움 + 눈에 띄는 '교재로 돌아가기'. */
 .yja-board-nav{position:sticky;top:0;z-index:2147482985;margin:0!important;border-radius:0 0 10px 10px;box-shadow:0 2px 10px #0002}
-.yja-board-nav+.yja-board{margin:8px 0 0!important;padding:8px!important;border-radius:0}
+.yja-board-nav+.yja-board{margin:0!important;padding:4px!important;border-radius:0;border-top:0}
+.yja-board-nav{padding:6px 10px!important;border-radius:0!important}
 .yja-board .yja-board-title,.yja-board .yja-board-help{display:none}
 .yja-board-nav button.yja-board-back{order:-1;background:#d9480f!important;color:#fff!important;border:2px solid #9c3108!important;font-weight:800;font-size:16px;padding:8px 18px;min-height:48px;border-radius:24px;box-shadow:0 2px 6px #9c310855}
 .yja-board-nav button.yja-board-back:hover{background:#b93d0c!important}
@@ -1657,6 +1658,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'46.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'46.1.0',toggle}),configurable:false});
 toggle();
 })();
