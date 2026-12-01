@@ -34,15 +34,15 @@ rules = [
      "            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;", 1),
     # 강사가 쓰는 중인 획을 수강생 화면에 미리 그리기 (저장·실행 취소 기록에는 남기지 않음)
     ("for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso'])",
-     "for(const attr of ['data-yja-live','data-yja-remote','data-yja-laser','data-yja-selection','data-yja-lasso'])", 1),
+     "layer.querySelectorAll('[data-yja-remote]').forEach(n=>n.remove());   // 여러 미리보기 획을 한꺼번에 지운다\n            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso'])", 1),
     ("if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}",
      "if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}\n"
-     "            if(remotePreview&&matches(remotePreview,cache)){try{const node=graphic(remotePreview,strokeGeometry(remotePreview,cache));node.setAttribute('data-yja-remote','');layer.append(node);}catch{}}", 1),
+     "            for(const rp of (remotePreview||[]))if(!keep.has(rp.id)&&matches(rp,cache)){try{const node=graphic(rp,strokeGeometry(rp,cache));node.setAttribute('data-yja-remote','');layer.append(node);}catch{}}", 1),
     ("busy:()=>!!live});",
      "busy:()=>!!live,"
      "liveStroke:()=>{if(!live?.s||!Array.isArray(live.s.points))return null;let x=live.s;try{x=bindPageStroke({...live.s,points:live.s.points.slice()});}catch{}return JSON.stringify(x);},"
-     "preview:o=>{remotePreview=o&&typeof o==='object'&&Array.isArray(o.points)&&o.points.length&&validColor(o.color)&&drawTools.includes(o.tool)?o:null;schedule();}});\n"
-     "        var remotePreview=null;", 1),
+     "preview:o=>{const list=Array.isArray(o)?o:o?[o]:[];remotePreview=list.filter(x=>x&&typeof x==='object'&&Array.isArray(x.points)&&x.points.length&&validColor(x.color)&&drawTools.includes(x.tool)).slice(0,20);schedule();}});\n"
+     "        var remotePreview=[];", 1),
 ]
 out = src
 for old, new, count in rules:

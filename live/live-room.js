@@ -120,7 +120,7 @@ function teacherPen() {
     if (!j) { if (penId) { teacherTick(); sendObj('pen', { t: 'end', id: penId }); penId = null; } return; }   // 확정 획을 먼저 보내고 끝 신호
     const st = JSON.parse(j);
     if (st.id !== penId) {
-        if (penId) sendObj('pen', { t: 'end', id: penId });
+        if (penId) { teacherTick(); sendObj('pen', { t: 'end', id: penId }); }   // 바로 다음 획을 시작해도 앞 획 확정을 먼저 보냄
         penId = st.id; penSent = st.points.length;
         sendObj('pen', { t: 'start', path: framePath(), s: st }); return;
     }
@@ -154,6 +154,12 @@ function onInk(m) {
     scheduleApply();
 }
 let pen = null, lastApplied = '', engineApplied = null;
+const pending = new Map();      // 펜을 뗐지만 확정 획이 아직 안 온 획들 (빠르게 이어 쓸 때 앞 획이 사라지지 않게)
+function showPreview() {
+    const E = engine(); if (!E || !E.preview) return;
+    const list = [...pending.values()]; if (pen) list.push(pen);
+    try { E.preview(list); } catch {}
+}
 function onPen(m) {
     const E = engine(); if (!E || !engineReady || !E.preview) return;
     if (m.t === 'start') { pen = m.path === framePath() ? m.s : null; }
@@ -161,13 +167,12 @@ function onPen(m) {
     else if (m.t === 'add') { if (m.from === pen.points.length) pen.points.push(...m.pts); if (m.layout) pen.layout = m.layout; }
     else if (m.t === 'shape') { pen.points = m.pts; if (m.layout) pen.layout = m.layout; }
     else if (m.t === 'end') {
-        // 펜을 뗀 순간 미리보기를 지우면 확정 획이 오기 전 잠깐 비어 깜빡인다 → 확정 획이 올 때까지(최대 2초) 미리보기를 둔다
-        pen.ended = true; const id = pen.id;
-        if (ink && ink.map.has(id)) scheduleApply();   // 확정 획 그리기가 미리보기를 지운다
-        setTimeout(() => { if (pen && pen.id === id) { pen = null; try { E.preview(null); } catch {} } }, 2000);
-        return;
+        // 확정 획이 올 때까지(최대 2초) 미리보기를 남겨 깜빡임을 막는다
+        const done = pen; pen = null;
+        pending.set(done.id, done); setTimeout(() => { if (pending.delete(done.id)) showPreview(); }, 2000);   // 확정 획이 실제로 그려진 뒤 applyInk에서 지운다
+        scheduleApply();
     }
-    try { E.preview(pen); } catch {}
+    showPreview();
 }
 function scheduleApply() { clearTimeout(applyTimer); applyTimer = setTimeout(applyInk, 60); }
 function applyInk() {
@@ -175,12 +180,15 @@ function applyInk() {
     if (ink.path !== framePath()) return;          // 아직 다른 쪽을 보는 중
     if (E.busy()) { scheduleApply(); return; }
     try {
-        // 쓰던 획이 확정되어 들어왔으면 미리보기를 먼저 지우고 같은 화면 갱신에서 확정 획으로 바꾼다(겹쳐 진해지는 깜빡임 방지)
-        if (pen && ink.map.has(pen.id)) { pen = null; try { E.preview(null); } catch {} }
         const payload = { ...ink.meta, boards: ink.boards, activeBoard: ink.activeBoard, strokes: ink.order.map(id => ink.map.get(id)).filter(Boolean) };
         const key = JSON.stringify(payload);
         if (key === lastApplied && engineApplied === E) return;   // 바뀐 것이 없으면 다시 그리지 않는다
         E.restore(payload); lastApplied = key; engineApplied = E;
+        // 확정 획이 그려지면 엔진이 같은 획의 미리보기를 자동으로 건너뛴다. 이후 목록에서만 정리한다.
+        let cleared = false;
+        for (const id of [...pending.keys()]) if (ink.map.has(id)) { pending.delete(id); cleared = true; }
+        if (pen && ink.map.has(pen.id)) { pen = null; cleared = true; }
+        if (cleared) showPreview();
         if (dot.dataset.state === 'warn') setStatus('강사 판서를 받는 중', 'on');
     } catch (e) { setStatus('강사 판서를 그리지 못했습니다: ' + (e.message || e), 'warn'); }
 }
