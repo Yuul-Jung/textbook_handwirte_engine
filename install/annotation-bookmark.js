@@ -670,7 +670,7 @@ function loadCore() {
                 boardReturn={x:window.scrollX,y:window.scrollY};
                 if(pageEnabled)boardPageBasis={height:physicalPageRect().height,end:lessonEnd()};
                 board.hidden=false;boardNav.hidden=false;fitBoard();
-                boardNav.scrollIntoView({block:'start'});if(tool==='select')setTool(lastInk);
+                showBoardTop();if(tool==='select')setTool(lastInk);
             }else{
                 board.hidden=true;boardNav.hidden=true;boardPageBasis=null;
                 if(boardReturn&&typeof window.scrollTo==='function')window.scrollTo(boardReturn.x,boardReturn.y);
@@ -689,6 +689,8 @@ function loadCore() {
             const vh=document.documentElement.clientHeight,pad=board.offsetHeight-grid.offsetHeight;
             grid.style.height=Math.max(320,vh-boardNav.offsetHeight-8-pad)+'px';}
         window.addEventListener('resize',()=>{if(!board.hidden){fitBoard();render();}});
+        // 교재의 부드러운 스크롤(scroll-behavior:smooth)이 판서 화면 갱신에 끊겨 백지가 화면 밖에 남던 문제: 즉시 이동한다.
+        function showBoardTop(){const go=()=>{if(board.hidden)return;const y=boardNav.getBoundingClientRect().top+window.scrollY;window.scrollTo({left:window.scrollX,top:y,behavior:'instant'});};go();requestAnimationFrame(()=>{go();setTimeout(go,120);});}
         const prevBoard=navButton('이전 백지',()=>switchBoard(boards[boards.findIndex(b=>b.id===activeBoard)-1]?.id));
         const nextBoard=navButton('다음 백지',()=>switchBoard(boards[boards.findIndex(b=>b.id===activeBoard)+1]?.id));
         const addBoard=navButton('새 백지',()=>{if(boards.length>=BOARD_LIMIT)return;const id=BOARD_FIRST+':'+(globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2));let n=1;while(boards.some(b=>b.name==='백지 '+n))n++;commit(strokes,[...boards,{id,name:'백지 '+n}],id);});
