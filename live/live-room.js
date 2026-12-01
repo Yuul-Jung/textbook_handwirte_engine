@@ -11,6 +11,12 @@ const LK = window.LivekitClient;
 const app = document.getElementById('yjl-app');
 if (!app || !LK) { document.body.textContent = '실시간 수업 화면을 불러오지 못했습니다.'; return; }
 const course = app.dataset.course, ajax = app.dataset.ajax, startUrl = app.dataset.start, engineUrl = app.dataset.engine, nonce = app.dataset.nonce || '';
+const isTeacherPage = app.dataset.teacher === '1';
+/* 한 계정(예: ondevice26)을 여러 명이 같이 쓰므로 기기마다 번호를 두고, 수강생은 이름을 한 번 적는다 */
+const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let device = store.get('yjl-dev');
+if (!/^[a-z0-9]{6,16}$/.test(device)) { device = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''); store.set('yjl-dev', device); }
+let nick = store.get('yjl-nick').slice(0, 20);
 const CHUNK = 4000;            // 글자 단위 조각 (한 메시지 약 12KB 이하)
 const enc = new TextEncoder(), dec = new TextDecoder();
 
@@ -31,6 +37,11 @@ const css = el('style'); css.textContent = `
 .yjl-mic[aria-pressed=true]{background:#e5484d;border-color:#e5484d;color:#fff}
 .yjl-end{border-color:#e5484d;color:#ffb4b6}.yjl-end:hover{background:#e5484d;color:#fff}
 .yjl-over{position:absolute;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:rgba(20,22,26,.86);color:#f2f3f5;font-size:18px;text-align:center;padding:20px}
+.yjl-gate{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;background:rgba(20,22,26,.9);padding:16px}
+.yjl-gate form{background:#2a2d33;border:1px solid #3b3f47;border-radius:10px;padding:20px;display:flex;flex-direction:column;gap:10px;width:min(360px,100%)}
+.yjl-gate h2{margin:0;font-size:17px}.yjl-gate p{margin:0;color:#c6c8ce;font-size:13px}
+.yjl-gate input{font:inherit;font-size:16px;padding:9px 10px;border-radius:6px;border:1px solid #51545b;background:#1f2126;color:#f2f3f5}
+.yjl-gate .yjl-btn{padding:9px;font-size:15px;background:#2f6fb2;border-color:#2f6fb2}
 .yjl-attn{background:#f2c14e;border-color:#f2c14e;color:#2a2000}.yjl-attn:hover{background:#ffd56b}
 .yjl-meter{width:64px;height:8px;background:#383b42;border-radius:4px;overflow:hidden}.yjl-meter i{display:block;height:100%;width:0;background:#3ccf7a;transition:width .08s}
 .yjl-meter[data-hot] i{background:#e5484d}
@@ -455,7 +466,7 @@ function onMyPermissions() {
 let ended = false;
 function beat(state) {
     if (!nonce) return Promise.resolve(null);
-    const body = new URLSearchParams({ action: 'yj_live_beat', course, state, _wpnonce: nonce });
+    const body = new URLSearchParams({ action: 'yj_live_beat', course, state, _wpnonce: nonce, dev: device, nick });
     if (state === 'leave') { try { navigator.sendBeacon(ajax, body); } catch {} return Promise.resolve(null); }
     return fetch(ajax, { method: 'POST', credentials: 'same-origin', body }).then(r => r.ok ? r.json() : null).catch(() => null);
 }
@@ -482,11 +493,12 @@ async function connect() {
     setStatus('입장 확인 중');
     let info;
     try {
-        const r = await fetch(ajax + '?action=yj_live_token&course=' + encodeURIComponent(course), { credentials: 'same-origin', cache: 'no-store' });
+        const r = await fetch(ajax + '?action=yj_live_token&course=' + encodeURIComponent(course) + '&dev=' + device + '&nick=' + encodeURIComponent(nick), { credentials: 'same-origin', cache: 'no-store' });
         info = await r.json(); if (!r.ok) throw Error(info.error || ('HTTP ' + r.status));
     } catch (e) { setStatus('입장할 수 없습니다: ' + (e.message || e), 'err'); return; }
     role = info.role; myName = info.name; liveInfo = info;
     who.textContent = (role === 'teacher' ? '강사 · ' : '수강생 · ') + myName;
+    if (role === 'student') { who.title = '이름 바꾸기'; who.style.cursor = 'pointer'; }
     app.dataset.role = role;
     room = new LK.Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: audioOpts,
         publishDefaults: { dtx: true, red: true, ...(LK.AudioPresets?.speech ? { audioPreset: LK.AudioPresets.speech } : {}) } });
@@ -549,9 +561,31 @@ async function connect() {
         if (room.localParticipant.permissions?.canPublish) onMyPermissions();
     }
 }
+/* 수강생: 입장 전에 이름 받기 (다음부터는 기억한 이름으로 바로 입장, 바꾸려면 이름을 누름) */
+function askName() {
+    return new Promise(done => {
+        const gate = el('div', 'yjl-gate'), f = el('form');
+        const box = el('input'); box.type = 'text'; box.maxLength = 20; box.required = true; box.value = nick; box.placeholder = '예) 홍길동'; box.setAttribute('aria-label', '이름');
+        const go = el('button', 'yjl-btn', '입장'); go.type = 'submit';
+        f.append(el('h2', '', '이름을 적어 주세요'), el('p', '', '같은 계정으로 여러 명이 들어오므로, 적은 이름이 채팅·출석에 표시됩니다.'), box, go);
+        gate.append(f); stage.style.position = 'relative'; stage.append(gate); setTimeout(() => box.focus(), 50);
+        f.addEventListener('submit', e => {
+            e.preventDefault();
+            const v = box.value.replace(/[\u0000-\u001f\u007f<>"'`]+/g, '').trim().slice(0, 20); if (!v) { box.focus(); return; }
+            nick = v; store.set('yjl-nick', v); gate.remove(); done();
+        });
+    });
+}
+who.addEventListener('click', async () => {
+    if (role !== 'student' || ended) return;
+    await askName(); addChat('', '이름을 "' + nick + '"(으)로 바꿨습니다. 새로고침하면 모두에게 새 이름으로 보입니다.', false, true); beat('on');
+});
 form.addEventListener('submit', e => {
     e.preventDefault(); const text = input.value.trim(); if (!text || !room) return;
     sendObj('chat', { text: text.slice(0, 500) }); addChat(myName, text.slice(0, 500), true, false); input.value = '';
 });
-connect();
+(async () => {
+    if (app.dataset.teacher === '0' && !nick) await askName();     // 처음 들어온 수강생 기기만 이름을 묻는다
+    connect();
+})();
 })();
