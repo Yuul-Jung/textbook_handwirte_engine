@@ -32,17 +32,19 @@ const css = el('style'); css.textContent = `
 .yjl-attn{background:#f2c14e;border-color:#f2c14e;color:#2a2000}.yjl-attn:hover{background:#ffd56b}
 .yjl-meter{width:64px;height:8px;background:#383b42;border-radius:4px;overflow:hidden}.yjl-meter i{display:block;height:100%;width:0;background:#3ccf7a;transition:width .08s}
 .yjl-meter[data-hot] i{background:#e5484d}
-.yjl-admin{width:320px;display:flex;flex-direction:column;background:#24262b;border-left:1px solid #3b3f47;min-height:0}.yjl-admin[hidden]{display:none}
-.yjl-admin-tools{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid #3b3f47}
-.yjl-admin-note{padding:6px 10px;font-size:12px;color:#9a9ca3;border-bottom:1px solid #3b3f47}
-.yjl-list{flex:1;overflow:auto;padding:6px 8px;display:flex;flex-direction:column;gap:6px}
-.yjl-row{background:#30333a;border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:5px}.yjl-row[data-speaking]{box-shadow:inset 4px 0 #3ccf7a}
-.yjl-row-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.yjl-row-top b{margin-right:auto;overflow-wrap:anywhere}
-.yjl-badge{font-size:11px;padding:1px 7px;border-radius:10px;background:#383b42;color:#c6c8ce}
+.yjl-side{width:300px;display:flex;flex-direction:column;border-left:1px solid #3b3f47;background:#24262b;min-height:0}.yjl-side[hidden]{display:none}
+.yjl-side .yjl-chat{width:auto;flex:1;min-height:0;border-left:0}
+.yjl-admin{display:flex;flex-direction:column;flex:none;max-height:42%;min-height:0;border-bottom:1px solid #3b3f47}.yjl-admin[hidden]{display:none}
+.yjl-admin-head{display:flex;align-items:center;gap:6px;padding:6px 10px;border-bottom:1px solid #3b3f47}.yjl-admin-head b{margin-right:auto}
+.yjl-admin-head .yjl-btn,.yjl-row .yjl-btn{padding:2px 7px;font-size:12px;white-space:nowrap}.yjl-admin-head b{white-space:nowrap}
+.yjl-hand{font:inherit;font-size:11px;padding:0 6px;border-radius:9px;border:0;background:#f2c14e;color:#2a2000;cursor:pointer;white-space:nowrap}.yjl-hand:hover{background:#ffd56b}
+.yjl-list{overflow:auto;padding:5px 8px;display:flex;flex-direction:column;gap:4px;min-height:0}
+.yjl-row{background:#30333a;border-radius:6px;padding:4px 8px;display:flex;align-items:center;gap:5px;flex-wrap:wrap}.yjl-row[data-speaking]{box-shadow:inset 3px 0 #3ccf7a}
+.yjl-row>b{flex:1 1 70px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.yjl-badge{font-size:11px;padding:0 6px;border-radius:9px;background:#383b42;color:#c6c8ce;white-space:nowrap}
 .yjl-badge[data-k=listen]{background:#2f6b4a;color:#e6fff0}.yjl-badge[data-k=hand]{background:#f2c14e;color:#2a2000}.yjl-badge[data-k=talk]{background:#a9d3ff;color:#10273f}
-.yjl-row-btns{display:flex;gap:5px;flex-wrap:wrap}.yjl-row-btns .yjl-btn{padding:3px 9px;font-size:12px}
-.yjl-empty{color:#9a9ca3;font-size:13px;padding:8px 4px}
-@media(max-width:760px){.yjl-admin{width:auto;height:40%;border-left:0;border-top:1px solid #3b3f47}}`;
+.yjl-empty{color:#9a9ca3;font-size:12px;padding:4px 2px}
+@media(max-width:760px){.yjl-side{width:auto;height:45%;border-left:0;border-top:1px solid #3b3f47}.yjl-side .yjl-chat{height:auto;border-top:0}}`;
 document.head.append(css);
 const mk = (text, cls) => { const b = el('button', 'yjl-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
 // 강사용
@@ -57,11 +59,12 @@ bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.ins
 bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn);
 const audioBox = el('div'); audioBox.hidden = true;
 const admin = el('aside', 'yjl-admin'); admin.setAttribute('aria-label', '참여자 관리'); admin.hidden = true;
-const allMuteBtn = mk('전체 소리 끄기'), allRevokeBtn = mk('모든 발언 회수'), allHandBtn = mk('손 모두 내리기');
-const adminTools = el('div', 'yjl-admin-tools'); adminTools.append(allMuteBtn, allRevokeBtn, allHandBtn);
+const allMuteBtn = mk('소리 끄기'), allRevokeBtn = mk('발언 회수'), allHandBtn = mk('손 내림');
+allMuteBtn.title = '모든 수강생 기기의 소리를 끕니다(하울링 방지)'; allRevokeBtn.title = '모든 수강생의 발언권을 회수합니다'; allHandBtn.title = '든 손을 모두 내립니다';
+const adminHead = el('div', 'yjl-admin-head'); const adminCount = el('b', '', '참여자'); adminHead.append(adminCount, allMuteBtn, allRevokeBtn, allHandBtn);
+adminHead.title = '하울링(삐- 소리)이 나면 강사 근처에서 스피커로 듣는 기기의 "소리 끄기"를 누르세요. 같은 소리가 계속 울리면 강사 마이크가 저절로 꺼집니다.';
 const list = el('div', 'yjl-list');
-admin.append(el('div', 'yjl-chat-head', '참여자 관리'), adminTools,
-    el('div', 'yjl-admin-note', '하울링(삐- 소리)이 나면: 강사 근처에서 스피커로 듣는 기기의 "소리 끄기"를 누르세요. 같은 소리가 계속 울리면 강사 마이크가 저절로 꺼집니다.'), list);
+admin.append(adminHead, list);
 const main = el('div', 'yjl-main');
 const stage = el('div', 'yjl-stage');
 const frame = el('iframe', 'yjl-frame'); frame.title = '교재'; frame.src = startUrl; stage.append(frame);
@@ -71,9 +74,11 @@ const form = el('form', 'yjl-form');
 const input = el('input'); input.type = 'text'; input.maxLength = 500; input.placeholder = '메시지 입력 후 Enter'; input.setAttribute('aria-label', '채팅 메시지');
 const send = el('button', 'yjl-btn yjl-send', '보내기'); send.type = 'submit';
 form.append(input, send); chat.append(el('div', 'yjl-chat-head', '채팅'), log, form);
-main.append(stage, admin, chat); app.append(bar, main, audioBox);
-adminBtn.onclick = () => { const on = admin.hidden; admin.hidden = !on; adminBtn.setAttribute('aria-pressed', String(on)); };
-chatBtn.onclick = () => { const on = chat.hidden; chat.hidden = !on; chatBtn.setAttribute('aria-pressed', String(on)); };
+const side = el('div', 'yjl-side'); side.append(admin, chat);
+main.append(stage, side); app.append(bar, main, audioBox);
+const sideFit = () => { side.hidden = admin.hidden && chat.hidden; admin.style.maxHeight = chat.hidden ? 'none' : ''; };
+adminBtn.onclick = () => { const on = admin.hidden; admin.hidden = !on; adminBtn.setAttribute('aria-pressed', String(on)); sideFit(); };
+chatBtn.onclick = () => { const on = chat.hidden; chat.hidden = !on; chatBtn.setAttribute('aria-pressed', String(on)); sideFit(); };
 const setStatus = (t, state) => { status.textContent = t; if (state) dot.dataset.state = state; };
 function addChat(name, text, mine, system) {
     const row = el('div', 'yjl-msg' + (mine ? ' yjl-mine' : '') + (system ? ' yjl-sys' : ''));
@@ -377,25 +382,23 @@ function renderPeers() {
     if (role !== 'teacher' || !room) return;
     const ps = [...room.remoteParticipants.values()].filter(p => { try { return JSON.parse(p.metadata || '{}').role !== 'teacher'; } catch { return true; } });
     ps.sort((a, b) => (peers.get(b.identity)?.hand ? 1 : 0) - (peers.get(a.identity)?.hand ? 1 : 0) || (a.name || '').localeCompare(b.name || ''));
-    const talkers = ps.filter(canTalk).length;
+    const talkers = ps.filter(canTalk).length; adminCount.textContent = '참여자 ' + ps.length + '명';
     allRevokeBtn.disabled = !talkers; allHandBtn.disabled = !ps.some(p => peers.get(p.identity)?.hand);
     allMuteBtn.disabled = !ps.some(p => peers.get(p.identity)?.listen);
     const nodes = [];
     for (const p of ps) {
         const st = peers.get(p.identity) || {};
         const row = el('div', 'yjl-row'); row.dataset.id = p.identity; if (p.isSpeaking) row.dataset.speaking = '';
-        const top = el('div', 'yjl-row-top'); top.append(el('b', '', p.name || p.identity));
-        const badge = (k, t) => { const b = el('span', 'yjl-badge', t); b.dataset.k = k; top.append(b); };
-        badge(st.listen ? 'listen' : 'off', st.listen ? '듣는 중' : '소리 꺼짐');
-        if (st.hand) badge('hand', '손 듦');
+        const nm = el('b', '', p.name || p.identity); nm.title = p.name || p.identity; row.append(nm);
+        const badge = (k, t) => { const b = el('span', 'yjl-badge', t); b.dataset.k = k; row.append(b); };
+        badge(st.listen ? 'listen' : 'off', st.listen ? '듣는 중' : '꺼짐');
+        if (st.hand) { const h = el('button', 'yjl-hand', '손 듦 ✕'); h.type = 'button'; h.title = '손 내리기'; h.onclick = () => sendObj('ctl', { t: 'hand-down' }, [p.identity]); row.append(h); }
         if (canTalk(p)) badge('talk', st.mic ? (p.isSpeaking ? '말하는 중' : '마이크 켬') : '발언 가능');
-        const btns = el('div', 'yjl-row-btns');
-        const talk = mk(canTalk(p) ? '발언 회수' : '발언 허락'); talk.onclick = () => setTalk(p.identity, !canTalk(p));
-        const mute = mk('소리 끄기'); mute.disabled = !st.listen; mute.title = '이 기기에서 나오는 소리를 끕니다(하울링 방지)';
+        const talk = mk(canTalk(p) ? '회수' : '발언'); talk.title = canTalk(p) ? '발언권 회수' : '발언 허락'; talk.onclick = () => setTalk(p.identity, !canTalk(p));
+        const mute = mk('소리 끔'); mute.disabled = !st.listen; mute.title = '이 기기에서 나오는 소리를 끕니다(하울링 방지)';
         mute.onclick = () => { sendObj('ctl', { t: 'play', on: false }, [p.identity]); st.listen = false; peers.set(p.identity, st); renderPeers(); };
-        btns.append(talk, mute);
-        if (st.hand) { const down = mk('손 내리기'); down.onclick = () => sendObj('ctl', { t: 'hand-down' }, [p.identity]); btns.append(down); }
-        row.append(top, btns); nodes.push(row);
+        row.append(talk, mute);
+        nodes.push(row);
     }
     if (!nodes.length) nodes.push(el('div', 'yjl-empty', '아직 들어온 수강생이 없습니다.'));
     // 누르는 중인 단추가 사라지지 않게, 내용이 바뀐 경우에만 다시 그린다
