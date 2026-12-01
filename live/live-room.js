@@ -1,7 +1,9 @@
 /* 판서 Live 수업 화면 — 나스의 /live/?course=… 페이지가 불러온다.
  * 강사: 교재 화면(iframe)에 판서 Live 엔진을 붙이고, 판서·쪽·스크롤·판서노트 상태를 실시간으로 보낸다.
  * 수강생: 강사가 보는 쪽으로 따라가고, 강사 판서를 그대로 그린다(보기 전용). 채팅은 모두 가능.
- * 통신: LiveKit 데이터 통로(신뢰 전송). 영상·음성은 다음 단계.
+ * 통신: LiveKit 데이터 통로(신뢰 전송) + 음성(강사 마이크, 강사가 허락한 수강생 마이크).
+ * 발언권: 수강생 열쇠에는 음성 송출 권한이 없다. 강사가 '발언 허락'을 누르면 LiveKit 서버가 그 수강생에게만
+ *         마이크 권한을 주고, '회수'하면 서버가 마이크를 강제로 끊는다(수강생 화면을 고쳐도 우회 불가).
  */
 (() => {
 'use strict';
@@ -24,6 +26,42 @@ const followBtn = el('button', 'yjl-btn', '강사 화면 따라가기'); followB
 const chatBtn = el('button', 'yjl-btn', '채팅'); chatBtn.type = 'button'; chatBtn.setAttribute('aria-pressed', 'true');
 const leaveA = el('a', 'yjl-btn yjl-leave', '나가기'); leaveA.href = startUrl;
 bar.append(title, dot, status, who, people, followBtn, chatBtn, leaveA);
+/* 음성·관리 화면 모양 (나스 플러그인을 고치지 않도록 여기서 넣는다) */
+const css = el('style'); css.textContent = `
+.yjl-mic[aria-pressed=true]{background:#e5484d;border-color:#e5484d;color:#fff}
+.yjl-attn{background:#f2c14e;border-color:#f2c14e;color:#2a2000}.yjl-attn:hover{background:#ffd56b}
+.yjl-meter{width:64px;height:8px;background:#383b42;border-radius:4px;overflow:hidden}.yjl-meter i{display:block;height:100%;width:0;background:#3ccf7a;transition:width .08s}
+.yjl-meter[data-hot] i{background:#e5484d}
+.yjl-admin{width:320px;display:flex;flex-direction:column;background:#24262b;border-left:1px solid #3b3f47;min-height:0}.yjl-admin[hidden]{display:none}
+.yjl-admin-tools{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid #3b3f47}
+.yjl-admin-note{padding:6px 10px;font-size:12px;color:#9a9ca3;border-bottom:1px solid #3b3f47}
+.yjl-list{flex:1;overflow:auto;padding:6px 8px;display:flex;flex-direction:column;gap:6px}
+.yjl-row{background:#30333a;border-radius:8px;padding:7px 9px;display:flex;flex-direction:column;gap:5px}.yjl-row[data-speaking]{box-shadow:inset 4px 0 #3ccf7a}
+.yjl-row-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.yjl-row-top b{margin-right:auto;overflow-wrap:anywhere}
+.yjl-badge{font-size:11px;padding:1px 7px;border-radius:10px;background:#383b42;color:#c6c8ce}
+.yjl-badge[data-k=listen]{background:#2f6b4a;color:#e6fff0}.yjl-badge[data-k=hand]{background:#f2c14e;color:#2a2000}.yjl-badge[data-k=talk]{background:#a9d3ff;color:#10273f}
+.yjl-row-btns{display:flex;gap:5px;flex-wrap:wrap}.yjl-row-btns .yjl-btn{padding:3px 9px;font-size:12px}
+.yjl-empty{color:#9a9ca3;font-size:13px;padding:8px 4px}
+@media(max-width:760px){.yjl-admin{width:auto;height:40%;border-left:0;border-top:1px solid #3b3f47}}`;
+document.head.append(css);
+const mk = (text, cls) => { const b = el('button', 'yjl-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
+// 강사용
+const micBtn = mk('마이크 꺼짐', 'yjl-mic'); micBtn.setAttribute('aria-pressed', 'false'); micBtn.hidden = true;
+const meter = el('span', 'yjl-meter'); meter.append(el('i')); meter.hidden = true; meter.setAttribute('aria-hidden', 'true');
+const adminBtn = mk('참여자 관리'); adminBtn.setAttribute('aria-pressed', 'true'); adminBtn.hidden = true;
+// 수강생용
+const listenBtn = mk('소리 듣기', 'yjl-attn'); listenBtn.setAttribute('aria-pressed', 'false'); listenBtn.hidden = true;
+const handBtn = mk('손들기'); handBtn.setAttribute('aria-pressed', 'false'); handBtn.hidden = true;
+const smicBtn = mk('내 마이크 켜기', ''); smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.hidden = true;
+bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(adminBtn, followBtn);
+bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn);
+const audioBox = el('div'); audioBox.hidden = true;
+const admin = el('aside', 'yjl-admin'); admin.setAttribute('aria-label', '참여자 관리'); admin.hidden = true;
+const allMuteBtn = mk('전체 소리 끄기'), allRevokeBtn = mk('모든 발언 회수'), allHandBtn = mk('손 모두 내리기');
+const adminTools = el('div', 'yjl-admin-tools'); adminTools.append(allMuteBtn, allRevokeBtn, allHandBtn);
+const list = el('div', 'yjl-list');
+admin.append(el('div', 'yjl-chat-head', '참여자 관리'), adminTools,
+    el('div', 'yjl-admin-note', '하울링(삐- 소리)이 나면: 강사 근처에서 스피커로 듣는 기기의 "소리 끄기"를 누르세요. 같은 소리가 계속 울리면 강사 마이크가 저절로 꺼집니다.'), list);
 const main = el('div', 'yjl-main');
 const stage = el('div', 'yjl-stage');
 const frame = el('iframe', 'yjl-frame'); frame.title = '교재'; frame.src = startUrl; stage.append(frame);
@@ -33,7 +71,8 @@ const form = el('form', 'yjl-form');
 const input = el('input'); input.type = 'text'; input.maxLength = 500; input.placeholder = '메시지 입력 후 Enter'; input.setAttribute('aria-label', '채팅 메시지');
 const send = el('button', 'yjl-btn yjl-send', '보내기'); send.type = 'submit';
 form.append(input, send); chat.append(el('div', 'yjl-chat-head', '채팅'), log, form);
-main.append(stage, chat); app.append(bar, main);
+main.append(stage, admin, chat); app.append(bar, main, audioBox);
+adminBtn.onclick = () => { const on = admin.hidden; admin.hidden = !on; adminBtn.setAttribute('aria-pressed', String(on)); };
 chatBtn.onclick = () => { const on = chat.hidden; chat.hidden = !on; chatBtn.setAttribute('aria-pressed', String(on)); };
 const setStatus = (t, state) => { status.textContent = t; if (state) dot.dataset.state = state; };
 function addChat(name, text, mine, system) {
@@ -238,6 +277,162 @@ function onEngine() {
     }
 }
 
+/* ---------- 음성 ---------- */
+let liveInfo = null, micOn = false, listening = false, hand = false, smicOn = false;
+const peers = new Map();       // 강사: 수강생별 상태 { listen, hand, mic }
+const playEls = new Set();
+function setListen(on) {        // 수강생: 받은 소리를 켜고 끈다 (켜기는 화면을 누른 순간에만 가능 — 휴대폰 규칙)
+    listening = on;
+    for (const a of playEls) a.muted = !on;
+    if (on && room) room.startAudio().catch(() => {});
+    listenBtn.textContent = on ? '소리 켜짐' : '소리 듣기';
+    listenBtn.classList.toggle('yjl-attn', !on); listenBtn.setAttribute('aria-pressed', String(on));
+    sendState();
+}
+function sendState() { if (role === 'student') sendObj('ctl', { t: 'state', listen: listening, hand, mic: smicOn }); }
+function pruneAudio() { for (const a of [...playEls]) if (!a.srcObject || a.srcObject.getAudioTracks().every(t => t.readyState === 'ended')) { playEls.delete(a); a.remove(); } }
+function attachAudio(track) {
+    pruneAudio();
+    const a = track.attach(); a.muted = role === 'student' ? !listening : false;
+    playEls.add(a); audioBox.append(a);
+}
+function detachAudio(track) { for (const a of track.detach()) { playEls.delete(a); a.remove(); } pruneAudio(); }
+const audioOpts = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+
+/* 강사 마이크 + 소리 크기 표시 + 하울링 자동 차단 */
+let meterCtx = null, meterRaf = 0, hotSince = 0;
+async function setMic(on) {
+    if (!room) return;
+    try {
+        await room.localParticipant.setMicrophoneEnabled(on, audioOpts);
+        room.startAudio().catch(() => {});
+    } catch (e) { addChat('', '마이크를 켜지 못했습니다: ' + (e.message || e) + ' (브라우저 주소창의 마이크 권한을 확인하세요)', false, true); on = false; }
+    micOn = on;
+    micBtn.textContent = on ? '마이크 켜짐 · 방송 중' : '마이크 꺼짐';
+    micBtn.setAttribute('aria-pressed', String(on));
+    meter.hidden = !on; startMeter(on);
+    setStatus(on ? '수업 중 (판서·음성 송출)' : '수업 중 (판서 송출)', 'on');
+}
+function startMeter(on) {
+    cancelAnimationFrame(meterRaf); meter.firstChild.style.width = '0'; delete meter.dataset.hot; hotSince = 0;
+    if (meterCtx) { meterCtx.close().catch(() => {}); meterCtx = null; }
+    if (!on) return;
+    const pub = room.localParticipant.getTrackPublication(LK.Track.Source.Microphone);
+    const mst = pub?.track?.mediaStreamTrack; if (!mst) return;
+    try {
+        meterCtx = new AudioContext();
+        const an = meterCtx.createAnalyser(); an.fftSize = 2048; an.smoothingTimeConstant = 0.2;
+        meterCtx.createMediaStreamSource(new MediaStream([mst])).connect(an);
+        const buf = new Float32Array(an.fftSize), freq = new Float32Array(an.frequencyBinCount);
+        const hz = meterCtx.sampleRate / an.fftSize, lo = Math.ceil(150 / hz), hi = Math.floor(8000 / hz);
+        let lastBin = -9;
+        const tick = () => {
+            an.getFloatTimeDomainData(buf); let sum = 0; for (const v of buf) sum += v * v;
+            const rms = Math.sqrt(sum / buf.length);
+            meter.firstChild.style.width = Math.min(100, Math.round(rms * 300)) + '%';
+            // 하울링 = 한 높이의 소리가 끊기지 않고 계속 울림. 말소리는 높이가 계속 바뀌고 쉬는 틈이 있다.
+            an.getFloatFrequencyData(freq);
+            let max = -Infinity, at = 0, tot = 0;
+            for (let i = lo; i <= hi; i++) { const d = freq[i]; tot += d; if (d > max) { max = d; at = i; } }
+            const prominence = max - tot / (hi - lo + 1);
+            const now = performance.now();
+            const ringing = rms > 0.01 && prominence > 35 && Math.abs(at - lastBin) <= 2;
+            lastBin = at;
+            if (ringing) { if (!hotSince) hotSince = now; if (now - hotSince > 800) meter.dataset.hot = ''; } else { hotSince = 0; delete meter.dataset.hot; }
+            if (hotSince && now - hotSince > 2500) {      // 2.5초 넘게 같은 높이로 계속 울림 → 하울링으로 보고 끔
+                setMic(false);
+                addChat('', '같은 소리가 계속 울려 하울링으로 보고 마이크를 껐습니다. 근처에서 스피커로 듣는 기기의 소리를 끈 뒤 다시 켜세요.', false, true);
+                return;
+            }
+            meterRaf = requestAnimationFrame(tick);
+        };
+        tick();
+    } catch {}
+}
+micBtn.onclick = () => setMic(!micOn);
+
+/* 강사: LiveKit 방 관리(발언권 부여·회수). 강사 열쇠에만 방 관리 권한이 있다. */
+async function lkAdmin(method, body) {
+    const base = liveInfo.url.replace(/^ws/, 'http').replace(/\/+$/, '');
+    const r = await fetch(base + '/twirp/livekit.RoomService/' + method, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + liveInfo.token },
+        body: JSON.stringify({ room: liveInfo.room, ...body })
+    });
+    if (!r.ok) { let m = 'HTTP ' + r.status; try { m = (await r.json()).msg || m; } catch {} throw Error(m); }
+    return r.json();
+}
+const PERM_TALK = { canSubscribe: true, canPublish: true, canPublishData: true, canPublishSources: ['MICROPHONE'] };
+const PERM_LISTEN = { canSubscribe: true, canPublish: false, canPublishData: true };
+async function setTalk(identity, on) {
+    try {
+        await lkAdmin('UpdateParticipant', { identity, permission: on ? PERM_TALK : PERM_LISTEN });
+        const p = room.remoteParticipants.get(identity);
+        addChat('', (p?.name || identity) + ' 님 발언 ' + (on ? '허락' : '회수'), false, true);
+        if (on) sendObj('ctl', { t: 'hand-down' }, [identity]);
+    } catch (e) { addChat('', '발언권을 바꾸지 못했습니다: ' + (e.message || e), false, true); }
+    renderPeers();
+}
+const canTalk = p => !!p?.permissions?.canPublish;
+function renderPeers() {
+    if (role !== 'teacher' || !room) return;
+    const ps = [...room.remoteParticipants.values()].filter(p => { try { return JSON.parse(p.metadata || '{}').role !== 'teacher'; } catch { return true; } });
+    ps.sort((a, b) => (peers.get(b.identity)?.hand ? 1 : 0) - (peers.get(a.identity)?.hand ? 1 : 0) || (a.name || '').localeCompare(b.name || ''));
+    const talkers = ps.filter(canTalk).length;
+    allRevokeBtn.disabled = !talkers; allHandBtn.disabled = !ps.some(p => peers.get(p.identity)?.hand);
+    allMuteBtn.disabled = !ps.some(p => peers.get(p.identity)?.listen);
+    const nodes = [];
+    for (const p of ps) {
+        const st = peers.get(p.identity) || {};
+        const row = el('div', 'yjl-row'); row.dataset.id = p.identity; if (p.isSpeaking) row.dataset.speaking = '';
+        const top = el('div', 'yjl-row-top'); top.append(el('b', '', p.name || p.identity));
+        const badge = (k, t) => { const b = el('span', 'yjl-badge', t); b.dataset.k = k; top.append(b); };
+        badge(st.listen ? 'listen' : 'off', st.listen ? '듣는 중' : '소리 꺼짐');
+        if (st.hand) badge('hand', '손 듦');
+        if (canTalk(p)) badge('talk', st.mic ? (p.isSpeaking ? '말하는 중' : '마이크 켬') : '발언 가능');
+        const btns = el('div', 'yjl-row-btns');
+        const talk = mk(canTalk(p) ? '발언 회수' : '발언 허락'); talk.onclick = () => setTalk(p.identity, !canTalk(p));
+        const mute = mk('소리 끄기'); mute.disabled = !st.listen; mute.title = '이 기기에서 나오는 소리를 끕니다(하울링 방지)';
+        mute.onclick = () => { sendObj('ctl', { t: 'play', on: false }, [p.identity]); st.listen = false; peers.set(p.identity, st); renderPeers(); };
+        btns.append(talk, mute);
+        if (st.hand) { const down = mk('손 내리기'); down.onclick = () => sendObj('ctl', { t: 'hand-down' }, [p.identity]); btns.append(down); }
+        row.append(top, btns); nodes.push(row);
+    }
+    if (!nodes.length) nodes.push(el('div', 'yjl-empty', '아직 들어온 수강생이 없습니다.'));
+    // 누르는 중인 단추가 사라지지 않게, 내용이 바뀐 경우에만 다시 그린다
+    const sig = nodes.map(n => n.outerHTML).join('');
+    if (list.dataset.sig !== sig) { list.dataset.sig = sig; list.replaceChildren(...nodes); }
+}
+allMuteBtn.onclick = () => { sendObj('ctl', { t: 'play', on: false }); for (const v of peers.values()) v.listen = false; renderPeers(); };
+allHandBtn.onclick = () => sendObj('ctl', { t: 'hand-down' });
+allRevokeBtn.onclick = async () => { for (const p of room.remoteParticipants.values()) if (canTalk(p)) await setTalk(p.identity, false); };
+
+/* 수강생: 손들기·발언 */
+listenBtn.onclick = () => setListen(!listening);
+handBtn.onclick = () => setHand(!hand);
+function setHand(on) {
+    hand = on; handBtn.textContent = on ? '손 내리기' : '손들기'; handBtn.setAttribute('aria-pressed', String(on));
+    handBtn.classList.toggle('yjl-attn', on); sendState();
+}
+async function setStudentMic(on) {
+    try { await room.localParticipant.setMicrophoneEnabled(on, audioOpts); }
+    catch (e) { addChat('', '마이크를 켜지 못했습니다: ' + (e.message || e), false, true); on = false; }
+    smicOn = on; smicBtn.textContent = on ? '내 마이크 끄기' : '내 마이크 켜기';
+    smicBtn.setAttribute('aria-pressed', String(on)); smicBtn.classList.toggle('yjl-mic', on);
+    if (on) addChat('', '이어폰을 쓰면 하울링(삐- 소리)을 막을 수 있습니다.', false, true);
+    sendState();
+}
+smicBtn.onclick = () => setStudentMic(!smicOn);
+function onMyPermissions() {
+    const ok = !!room.localParticipant.permissions?.canPublish;
+    if (ok && smicBtn.hidden) { smicBtn.hidden = false; setHand(false); addChat('', '강사가 발언을 허락했습니다. "내 마이크 켜기"를 누르고 말하세요.', false, true); }
+    if (!ok && !smicBtn.hidden) {
+        smicBtn.hidden = true;
+        room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+        smicOn = false; smicBtn.textContent = '내 마이크 켜기'; smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.classList.remove('yjl-mic');
+        addChat('', '발언 시간이 끝났습니다(강사가 마이크를 회수함).', false, true); sendState();
+    }
+}
+
 /* ---------- 연결 ---------- */
 async function connect() {
     setStatus('입장 확인 중');
@@ -246,26 +441,40 @@ async function connect() {
         const r = await fetch(ajax + '?action=yj_live_token&course=' + encodeURIComponent(course), { credentials: 'same-origin', cache: 'no-store' });
         info = await r.json(); if (!r.ok) throw Error(info.error || ('HTTP ' + r.status));
     } catch (e) { setStatus('입장할 수 없습니다: ' + (e.message || e), 'err'); return; }
-    role = info.role; myName = info.name;
+    role = info.role; myName = info.name; liveInfo = info;
     who.textContent = (role === 'teacher' ? '강사 · ' : '수강생 · ') + myName;
     app.dataset.role = role;
-    room = new LK.Room({ adaptiveStream: true, dynacast: true });
+    room = new LK.Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: audioOpts,
+        publishDefaults: { dtx: true, red: true, ...(LK.AudioPresets?.speech ? { audioPreset: LK.AudioPresets.speech } : {}) } });
+    room.on(LK.RoomEvent.TrackSubscribed, track => { if (track.kind === 'audio') attachAudio(track); });
+    room.on(LK.RoomEvent.TrackUnsubscribed, track => { if (track.kind === 'audio') detachAudio(track); });
     room.on(LK.RoomEvent.DataReceived, (payload, participant, kind, topic) => {
         let m; try { m = receive(payload, participant?.identity || '?'); } catch { return; } if (!m) return;
         const fromTeacher = (() => { try { return JSON.parse(participant?.metadata || '{}').role === 'teacher'; } catch { return false; } })();
         if (topic === 'chat') { addChat(participant?.name || participant?.identity || '?', String(m.text || '').slice(0, 500), false, false); return; }
         if (role === 'teacher') {
             if (topic === 'ctl' && m.t === 'hello' && participant) { const f = fullState(); if (f) sendObj('ink', f, [participant.identity]); sendObj('view', viewState(), [participant.identity]); }
+            if (topic === 'ctl' && m.t === 'state' && participant) { peers.set(participant.identity, { listen: !!m.listen, hand: !!m.hand, mic: !!m.mic }); renderPeers();
+                if (m.hand) addChat('', (participant.name || participant.identity) + ' 님이 손을 들었습니다', false, true); }
             return;
         }
         if (!fromTeacher) return;               // 수강생 화면은 강사 데이터만 따른다
+        if (topic === 'ctl') {
+            if (m.t === 'play' && !m.on && listening) { setListen(false); addChat('', '강사가 이 기기의 소리를 껐습니다(하울링 방지). 이어폰을 끼고 "소리 듣기"를 누르면 다시 들립니다.', false, true); }
+            else if (m.t === 'hand-down' && hand) setHand(false);
+            else if (m.t === 'ask') sendState();
+            return;
+        }
         if (topic === 'view') { want = m; applyView(); }
         else if (topic === 'pen') onPen(m);
         else if (topic === 'ink') onInk(m);
     });
     const count = () => { people.textContent = '접속 ' + (room.remoteParticipants.size + 1) + '명'; };
-    room.on(LK.RoomEvent.ParticipantConnected, p => { count(); addChat('', (p.name || p.identity) + ' 님 입장', false, true); });
-    room.on(LK.RoomEvent.ParticipantDisconnected, p => { count(); addChat('', (p.name || p.identity) + ' 님 퇴장', false, true); });
+    room.on(LK.RoomEvent.ParticipantConnected, p => { count(); renderPeers(); addChat('', (p.name || p.identity) + ' 님 입장', false, true); });
+    room.on(LK.RoomEvent.ParticipantDisconnected, p => { count(); peers.delete(p.identity); renderPeers(); addChat('', (p.name || p.identity) + ' 님 퇴장', false, true); });
+    room.on(LK.RoomEvent.ParticipantPermissionsChanged, (prev, p) => { if (p === room.localParticipant || p?.isLocal) { if (role === 'student') onMyPermissions(); } else renderPeers(); });
+    room.on(LK.RoomEvent.ActiveSpeakersChanged, () => renderPeers());
+    room.on(LK.RoomEvent.TrackMuted, () => renderPeers()); room.on(LK.RoomEvent.TrackUnmuted, () => renderPeers());
     room.on(LK.RoomEvent.Disconnected, () => setStatus('연결 끊김 · 새로고침하세요', 'err'));
     room.on(LK.RoomEvent.Reconnecting, () => setStatus('다시 연결 중', 'warn'));
     room.on(LK.RoomEvent.Reconnected, () => { setStatus(role === 'teacher' ? '수업 중 (판서 송출)' : '강사 판서를 받는 중', 'on'); if (role === 'student') sendObj('ctl', { t: 'hello' }); });
@@ -277,10 +486,15 @@ async function connect() {
         setInterval(teacherTick, 250); setInterval(() => teacherView(), 1000); setInterval(teacherPen, 80);
         setInterval(() => teacherView(true), 5000);        // 늦게 들어온 수강생도 따라오도록 5초마다 현재 화면 알림
         if (engineReady) onEngine();
+        micBtn.hidden = false; adminBtn.hidden = false; admin.hidden = false;
+        sendObj('ctl', { t: 'ask' });                     // 강사가 새로고침해도 수강생 상태(듣는 중·손 듦)를 다시 받는다
+        renderPeers(); setInterval(renderPeers, 1000);
     } else {
         // 강사 화면을 받을 때까지 2초마다 다시 요청 (최대 30초)
         let tries = 0; const ask = setInterval(() => { if (want || ++tries > 15) { clearInterval(ask); return; } sendObj('ctl', { t: 'hello' }); }, 2000);
         sendObj('ctl', { t: 'hello' });
+        listenBtn.hidden = false; handBtn.hidden = false; sendState();
+        if (room.localParticipant.permissions?.canPublish) onMyPermissions();
     }
 }
 form.addEventListener('submit', e => {
