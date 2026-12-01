@@ -685,6 +685,8 @@ function loadCore() {
         // v46: 백지는 화면 아래 끝까지 채우고, 교재로 돌아가는 버튼을 맨 앞에 크게 둔다.
         const backToLesson=navButton('교재로 돌아가기',()=>{if(!board.hidden)boardButton.click();});
         backToLesson.classList.add('yja-board-back');backToLesson.textContent='← 교재로 돌아가기';
+        const saveThis=navButton('이 백지 저장',()=>openOutput('board'));saveThis.classList.add('yja-board-save');saveThis.title='지금 백지를 그림(PNG) 또는 PDF로 저장';
+        const saveAll=navButton('전체 백지 저장',()=>openOutput('boards'));saveAll.classList.add('yja-board-save');saveAll.title='모든 백지를 그림(PNG) 또는 PDF로 저장';
         function fitBoard(){if(board.hidden)return;const grid=board.querySelector('.yja-board-grid');if(!grid)return;
             const vh=document.documentElement.clientHeight,pad=board.offsetHeight-grid.offsetHeight;
             grid.style.height=Math.max(320,vh-boardNav.offsetHeight-pad)+'px';}
@@ -961,7 +963,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         }
         // (추가) 선택 상자는 원본 필기에 포함되지 않는 임시 UI 레이어.
         // v10: local, read-only export snapshots. Never change the active page or stored strokes.
-        function openOutput(){
+        function openOutput(preset){
             finish(false);clearLaser();
             if(document.querySelector('.yja-output-dialog'))return;
             const dialog=el('dialog','yja-output-dialog');dialog.setAttribute('aria-label','판서 출력');
@@ -986,6 +988,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             close.onclick=()=>dialog.close();dialog.addEventListener('close',dispose,{once:true});
             for(const s of [scope,ink,quality,orientation])s.onchange=()=>{clear();message.textContent='설정 변경 · 미리보기를 다시 생성하세요.';};
             print.onclick=()=>{if(!print.disabled)window.print();};
+            // v46.2: 백지 화면의 저장 버튼에서 열면 범위를 미리 고르고 미리보기까지 바로 만든다.
+            if(preset&&[...scope.options].some(o=>o.value===preset)){scope.value=preset;setTimeout(()=>{if(!closed)create.click();},0);}
             create.onclick=async()=>{
                 if(busy)return;busy=true;clear();for(const x of [scope,ink,quality,orientation,create])x.disabled=true;
                 message.textContent='출력 이미지 생성 중…';
@@ -1550,6 +1554,8 @@ const edgeCss = `
 .yja-board .yja-board-title,.yja-board .yja-board-help{display:none}
 .yja-board-nav button.yja-board-back{order:-1;background:#d9480f!important;color:#fff!important;border:2px solid #9c3108!important;font-weight:800;font-size:16px;padding:8px 18px;min-height:48px;border-radius:24px;box-shadow:0 2px 6px #9c310855}
 .yja-board-nav button.yja-board-back:hover{background:#b93d0c!important}
+.yja-board-nav button.yja-board-save{order:-1;background:#0f6b3a!important;color:#fff!important;border:1px solid #0a4f2a!important;font-weight:700}
+.yja-board-nav button.yja-board-save:hover{background:#0c5a31!important}
 .yja-board-nav button.yja-board-back:focus-visible{outline:3px solid #15171c;outline-offset:2px}
 /* v45: direct text editing and local note actions, no modal backdrop. */
 .yja-inline-note.yja-text-dialog{position:fixed;display:grid;gap:3px;width:max-content;max-width:calc(100vw - 8px);margin:0;padding:3px;border:1px solid #79b8fb;background:#24262c;border-radius:6px;box-shadow:0 4px 14px #0004;z-index:2147483003}
@@ -1658,6 +1664,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'46.1.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'46.2.0',toggle}),configurable:false});
 toggle();
 })();
