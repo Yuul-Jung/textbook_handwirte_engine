@@ -1736,10 +1736,12 @@ function installEdgeDrawer() {
       panel.style.zoom='1';panel.style.maxHeight='';
       let z=1;
       if(sizeChoice!=='auto')z=Number(sizeChoice)/BASE;
-      else if(vertical){const natural=panel.scrollHeight,avail=document.documentElement.clientHeight-8;if(natural>0)z=Math.max(1,Math.min(1.9,avail/natural));}
+      else if(vertical){const natural=panel.scrollHeight,avail=document.documentElement.clientHeight-8;if(natural>0)z=Math.max(0.8,Math.min(1.9,avail/natural));}
       z=Math.round(z*1000)/1000;panel.style.zoom=String(z);
       // zoom은 max-height도 함께 키우므로 화면 밖으로 넘치지 않게 나눠 준다(넘치면 도구함 안에서 스크롤).
       panel.style.maxHeight=side()==='bottom'?'':`calc((100dvh - 8px) / ${z})`;
+      // 자동: 확대 뒤에도 넘치면(글꼴·줄바꿈 차이) 넘친 비율만큼 다시 줄인다. 최소 0.8배.
+      if(sizeChoice==='auto'&&vertical){for(let i=0;i<3&&panel.scrollHeight>panel.clientHeight+1;i++){z=Math.max(0.8,Math.round(z*panel.clientHeight/panel.scrollHeight*0.99*1000)/1000);panel.style.zoom=String(z);panel.style.maxHeight=`calc((100dvh - 8px) / ${z})`;if(z===0.8)break;}}
       panel.dataset.yjaTextSize=sizeChoice;
     }finally{sizing=false;}
   }
