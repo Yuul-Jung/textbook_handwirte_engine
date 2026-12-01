@@ -125,7 +125,11 @@ function loadCore() {
     'use strict';
     const NS = 'http://www.w3.org/2000/svg', SCHEMA = 1, LIMIT = 4000, POINT_LIMIT = 10000, TOTAL_POINTS = 150000;
     const icons = { select: 'M5 3l14 10-7 1-3 7z', pen: 'M4 20l4-1L20 7l-4-4L4 15z M13 6l4 4', highlight: 'M4 16l4 4 12-12-4-4z M3 21h10', eraser: 'M3 13l10-10 8 8-10 10H7z M8 8l8 8', line: 'M4 20L20 4', arrow: 'M4 20L20 4 M10 4h10v10', rect: 'M4 5h16v14H4z', circle: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', undo: 'M8 4L3 9l5 5 M3 9h10a7 7 0 0 1 0 14', redo: 'M16 4l5 5-5 5 M21 9H11a7 7 0 0 0 0 14', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6', save: 'M4 3h13l3 3v15H4z M8 3v7h8V3 M8 21v-7h8v7', more: 'M5 12h1m5 0h1m5 0h1', close: 'M5 5l14 14 M19 5L5 19', menu: 'M4 6h16 M4 12h16 M4 18h16', trash: 'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7', export: 'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5', import: 'M12 15V3 M7 8l5-5 5 5 M4 16v5h16v-5' };
-    const colors = ['#25262b', '#c93649', '#2364b5', '#23734e', '#d69e16', '#7849b0', '#ffffff', '#d76b27', '#f29fb5', '#8fc1ec', '#92d3b0', '#c7a8ec'];  // v48: 파스텔 4색(분홍·하늘·민트·라벤더)
+    const colors = ['#25262b', '#c93649', '#2364b5', '#23734e', '#d69e16', '#7849b0', '#ffffff', '#d76b27',
+        '#8a5a2b', '#0f8a8a', '#6b7280', '#b0287a',   // v49: 기본 4색 추가(갈색·청록·회색·자홍)
+        '#f29fb5', '#8fc1ec', '#92d3b0', '#c7a8ec',   // v48: 파스텔(분홍·하늘·민트·라벤더)
+        '#ffff33', '#39ff14', '#ff3cac', '#00e5ff'];  // v49: 형광(노랑·초록·분홍·하늘)
+    const colorTone=c=>{const i=colors.indexOf(c);return i>=16?'neon':i>=12?'pastel':'base';};
     const validColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c);
     const validOpacity=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0.1&&v<=1;
     const defaultOpacity=t=>t==='highlight'?0.3:1;
@@ -578,8 +582,9 @@ function loadCore() {
             b.type = 'button';
             b.title = c;
             b.setAttribute('aria-label', '색상 ' + c);
+            b.dataset.tone = colorTone(c);
             const dot = el('i');
-            dot.style.background = c;
+            dot.style.background = c; dot.style.color = c;
             b.append(dot);
             b.addEventListener('click', () => { changeStyle({color:c}); });
             sw.append(b);
@@ -1556,6 +1561,8 @@ const edgeCss = `
 .yja-board-nav button.yja-board-back:hover{background:#b93d0c!important}
 .yja-board-nav button.yja-board-save{order:-1;background:#0f6b3a!important;color:#fff!important;border:1px solid #0a4f2a!important;font-weight:700}
 .yja-board-nav button.yja-board-save:hover{background:#0c5a31!important}
+.yja-ui .yja-swatches button[data-tone=pastel],.yja-ui .yja-swatches button[data-tone=neon]{margin-top:6px!important}
+.yja-ui .yja-swatches button[data-tone=neon] i{box-shadow:0 0 0 1px #0006,0 0 5px currentColor}
 .yja-ui .yja-size-row{display:flex;align-items:center;gap:2px;grid-column:1/-1;border-top:1px solid #51545b;padding-top:4px;flex-wrap:wrap}
 .yja-ui .yja-size-row .yja-size-label{font-size:10px;color:#d5d7de;margin-right:2px;white-space:nowrap}
 .yja-ui .yja-size-row button{flex:1;min-width:0!important;min-height:24px!important;padding:1px!important;font-size:10px!important;white-space:nowrap}
@@ -1698,6 +1705,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'48.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'49.0.0',toggle}),configurable:false});
 toggle();
 })();
