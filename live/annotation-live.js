@@ -1398,27 +1398,30 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         const IMAGE_TARGET = 360000, STORE_BUDGET = 4500000;
         const blobToDataUrl = b => new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=()=>no(r.error);r.readAsDataURL(b);});
         async function shrinkImage(blob){
+            // v57: 줄이는 동안 만든 그림판(캔버스)·원본 그림을 바로 놓아준다(그래픽 메모리를 붙잡아 두지 않게)
             const bmp=await createImageBitmap(blob);const W=bmp.width,H=bmp.height;
-            if(!W||!H)throw Error('그림 크기 오류');
-            let scale=Math.min(1,1920/Math.max(W,H));
-            if(scale===1&&blob.size*1.37<=IMAGE_TARGET&&/^image\/(png|jpeg|webp)$/.test(blob.type)){const src=await blobToDataUrl(blob);if(validImageSrc(src))return {src,ow:W,oh:H,shrunk:false};}
-            const enc=(c,type,q)=>new Promise(ok=>c.toBlob(ok,type,q));
-            let best=null;
-            for(let round=0;round<8;round++){
-                const w=Math.max(1,Math.round(W*scale)),h=Math.max(1,Math.round(H*scale));
-                const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.imageSmoothingQuality='high';ctx.drawImage(bmp,0,0,w,h);
-                for(const q of [0.9,0.8,0.7,0.6]){
-                    let out=await enc(c,'image/webp',q);if(!out||out.type!=='image/webp')out=await enc(c,'image/jpeg',q);
-                    if(!out)continue;best={blob:out,w,h};if(out.size*1.37<=IMAGE_TARGET)break;
+            const c=document.createElement('canvas');
+            try{
+                if(!W||!H)throw Error('그림 크기 오류');
+                let scale=Math.min(1,1920/Math.max(W,H));
+                if(scale===1&&blob.size*1.37<=IMAGE_TARGET&&/^image\/(png|jpeg|webp)$/.test(blob.type)){const src=await blobToDataUrl(blob);if(validImageSrc(src))return {src,ow:W,oh:H,shrunk:false};}
+                const enc=(type,q)=>new Promise(ok=>c.toBlob(ok,type,q));
+                let best=null;
+                for(let round=0;round<8;round++){
+                    const w=Math.max(1,Math.round(W*scale)),h=Math.max(1,Math.round(H*scale));
+                    c.width=w;c.height=h;const ctx=c.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.imageSmoothingQuality='high';ctx.drawImage(bmp,0,0,w,h);
+                    for(const q of [0.9,0.8,0.7,0.6]){
+                        let out=await enc('image/webp',q);if(!out||out.type!=='image/webp')out=await enc('image/jpeg',q);
+                        if(!out)continue;best={blob:out,w,h};if(out.size*1.37<=IMAGE_TARGET)break;
+                    }
+                    if(best&&best.blob.size*1.37<=IMAGE_TARGET)break;
+                    if(Math.max(w,h)<=360)break;scale*=0.8;
                 }
-                if(best&&best.blob.size*1.37<=IMAGE_TARGET)break;
-                if(Math.max(w,h)<=360)break;scale*=0.8;
-            }
-            bmp.close?.();
-            if(!best)throw Error('그림 변환 실패');
-            const src=await blobToDataUrl(best.blob);
-            if(!validImageSrc(src))throw Error('그림이 너무 큽니다');
-            return {src,ow:W,oh:H,shrunk:true};
+                if(!best)throw Error('그림 변환 실패');
+                const src=await blobToDataUrl(best.blob);
+                if(!validImageSrc(src))throw Error('그림이 너무 큽니다');
+                return {src,ow:W,oh:H,shrunk:true};
+            }finally{bmp.close?.();c.width=0;c.height=0;}
         }
         async function pasteImage(blob){
             if(strokes.length>=LIMIT){status('판서 한도 도달',true);return;}
@@ -1913,6 +1916,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_LIVE_V1', {value: Object.freeze({version:'56.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_LIVE_V1', {value: Object.freeze({version:'57.0.0',toggle}),configurable:false});
 toggle();
 })();
