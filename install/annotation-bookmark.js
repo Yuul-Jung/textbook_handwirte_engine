@@ -894,6 +894,15 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function rectOf(a){return a===PAGE_ANCHOR?pageRect():anchors.get(a).getBoundingClientRect();}
         function geometry(anchor) { const h = pageEnabled?pageRect():layer.getBoundingClientRect(), r = rectOf(anchor); return { x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height }; }
         function localPoint(e, a, previous=null, ending=false,r=rectOf(a),refreshNow=true) { const p = samplePressure(e.pointerType,e.pressure,pressure,mouseMock,previous,ending); recordInput(e,p,refreshNow); return [clamp((e.clientX - r.left) / Math.max(r.width, 1)), clamp((e.clientY - r.top) / Math.max(r.height, 1)), p]; }
+        // v56: 넣은 그림이 덮은 곳은 그 아래가 링크·메뉴여도 판서할 수 있다(엔진 도구함·대화상자는 제외)
+        function overImage(e){
+            if(e.target?.closest?.('.yja-note-actions,.yja-text-dialog,.yja-ui,.yja-diagnostic,.yja-board-nav,.yja-output-dialog,.yja-sync-panel'))return false;
+            if(!strokes.some(s=>s.tool==='image'))return false;
+            const base=pageEnabled?pageRect():layer.getBoundingClientRect(),cache=new Map();
+            return strokes.some(s=>{if(s.tool!=='image')return false;const g=strokeGeometry(s,cache);if(!g)return false;const [a,b]=s.points;
+                const l=base.left+g.x+Math.min(a[0],b[0])*g.w,r=base.left+g.x+Math.max(a[0],b[0])*g.w,t=base.top+g.y+Math.min(a[1],b[1])*g.h,bt=base.top+g.y+Math.max(a[1],b[1])*g.h;
+                return e.clientX>=l&&e.clientX<=r&&e.clientY>=t&&e.clientY<=bt;});
+        }
         function protectedTarget(e){return !!e.target?.closest?.('.yja-note-actions,.yja-text-dialog,.yja-ui,.yja-diagnostic,.yja-board-nav,.yja-output-dialog,.yja-sync-panel,nav,button,input,select,textarea,a,summary,[contenteditable=true]'+(external?',label,[contenteditable],[role=button],[role=link],[role=checkbox],[role=menuitem],[role=tab],[role=slider],[role=textbox]':''));}
         function anchorAt(e) { const section=anchorId(sections.find(a => { const r = a.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; })); if(isBoardId(section))return section; if(pageEnabled&&pageMode){const r=pageRect();if(e.clientX>=r.left&&e.clientX<=r.left+r.width&&e.clientY>=r.top&&e.clientY<=r.top+r.height)return PAGE_ANCHOR;} return section; }
         // Layout signature: fail closed rather than place a mark over the wrong text.
@@ -1416,11 +1425,18 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const dpr=window.devicePixelRatio||1;
             // 캡처는 화면 픽셀 기준이므로 원래 크기(화면에 보이던 크기)로 놓고, 교재 폭·화면 높이에 맞춰 줄인다.
             let w=img.ow/dpr,h=img.oh/dpr;
-            const fit=Math.min(1,(r.width*0.9)/w,(document.documentElement.clientHeight*0.7)/h,r.height/h);w*=fit;h*=fit;
-            let x=cx-r.left-w/2,y=cy-r.top-h/2;x=Math.max(0,Math.min(x,r.width-w));y=Math.max(0,Math.min(y,r.height-h));
+            // v56: 왼쪽 장 목록·메뉴 위가 아니라 본문 칸 위에 놓는다(메뉴 위에서는 판서가 막혀 그림 일부에 쓸 수 없었다)
+            const col=sections.filter(e=>e!==board).map(e=>e.getBoundingClientRect()).find(q=>q.width>0&&cy>=q.top&&cy<=q.bottom)||host.getBoundingClientRect();
+            const colL=Math.max(r.left,col.left),colW=Math.max(1,Math.min(r.left+r.width,col.left+col.width)-colL);
+            const fit=Math.min(1,(colW*0.96)/w,(document.documentElement.clientHeight*0.7)/h,r.height/h);w*=fit;h*=fit;
+            let x=colL+colW/2-r.left-w/2,y=cy-r.top-h/2;x=Math.max(0,Math.min(x,r.width-w));y=Math.max(0,Math.min(y,r.height-h));
+            if(![x,y,w,h,r.width,r.height].every(Number.isFinite)||w<=0||h<=0){status('그림을 놓을 위치 계산 오류',true);return;}
             const item=bindPageStroke({id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),anchor,tool:'image',color:'#000000',width:1,opacity:1,src:img.src,layout:layoutOf(anchor),points:[[x/r.width,y/r.height,1],[(x+w)/r.width,(y+h)/r.height,1]]});
-            finish(false);clearLaser();setTool('edit');selected=new Set([item.id]);commit([...strokes,item]);
-            status(img.shrunk?`그림 넣음 (자동으로 줄임 · ${Math.round(img.src.length*0.75/1024)}KB)`:`그림 넣음 (${Math.round(img.src.length*0.75/1024)}KB)`);
+            // v56: 넣은 뒤에도 쓰던 펜을 그대로 둔다. 이전에는 '편집'으로 바뀌어 그 뒤 펜으로 써도 판서가 안 되었다
+            //      (그림이 화면 대부분을 덮으면 그림을 끌기만 해 '멈춘 것'처럼 보였다). 옮기기·크기 바꾸기는 '편집'에서.
+            finish(false);clearLaser();if(tool==='edit')selected=new Set([item.id]);commit([...strokes,item]);
+            const kb=Math.round(img.src.length*0.75/1024);
+            status((img.shrunk?`그림 넣음 (자동으로 줄임 · ${kb}KB)`:`그림 넣음 (${kb}KB)`)+(tool==='edit'?'':' · 바로 쓸 수 있음, 옮기려면 편집'));
         }
         window.addEventListener('paste',e=>{
             if(!visible||textDraft||live)return;
@@ -1434,7 +1450,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             // A fresh press from the same pointer cannot continue an orphaned gesture.
             if(live?.captureLost&&live.pointer===e.pointerId&&live.pointerType===e.pointerType&&canDraw(e.pointerType,e.button,inputMode,barrelErase))finish(false);
             if(tool==='select'||navHeld||!visible||live||!canDraw(e.pointerType,e.button,inputMode,barrelErase)){if(!live)recordInput(e,samplePressure(e.pointerType,e.pressure,pressure,mouseMock));return;}
-            if(e.target?.closest?.('.yja-board-nav')||(pageEnabled&&protectedTarget(e)))return;const anchor=anchorAt(e);if(!anchor)return;
+            if(e.target?.closest?.('.yja-board-nav')||(pageEnabled&&protectedTarget(e)&&!overImage(e)))return;const anchor=anchorAt(e);if(!anchor)return;
             e.preventDefault();e.stopPropagation();
             if(tool==='text'&&e.button===0){const item=textAt(e);openText(e,item?.anchor||anchor,item||null);return;}
             let captureLost=false;
@@ -1886,6 +1902,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'55.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'56.0.0',toggle}),configurable:false});
 toggle();
 })();
