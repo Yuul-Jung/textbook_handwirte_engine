@@ -1758,7 +1758,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             if (l.ids.size) {
                 commit(strokes.filter(s => !l.ids.has(s.id)));
                 // v54: 지우개 단추로 지운 경우, 지운 뒤 바로 직전 필기 도구로 돌아간다(설정으로 끔 가능)
-                if(eraseReturn&&l.activeTool==='eraser'&&tool==='eraser')setTool(lastInk);
+                // v65: 마우스로 지울 때는 지우개를 그대로 둔다(여러 번 이어서 지우기). 펜으로 지울 때만 펜으로 돌아간다.
+                if(eraseReturn&&l.activeTool==='eraser'&&tool==='eraser'&&l.pointerType==='pen')setTool(lastInk);
                 return;
             }
         } render(); }
@@ -1782,7 +1783,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         } });
         // v30: observe accepted pointer events before host handlers can stop bubbling.
         // move() stops propagation; finish() clears live before releasing capture.
-        window.addEventListener('pointermove',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType)move(e);},true);
+        // v65: 이 처리기가 이벤트를 먼저 받아 전파를 멈추므로, 지우개 범위 원도 여기서 마우스를 따라가게 한다(이전에는 누른 자리에 멈춰 있었다).
+        window.addEventListener('pointermove',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType){if(live.activeTool==='eraser')showRing(e,true);move(e);}},true);
         window.addEventListener('pointerup',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType){move(e,true);finish(true);}},true);
         window.addEventListener('pointercancel',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType)finish(false);},true);
         layer.addEventListener('pointercancel',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType)finish(false);});
@@ -2145,6 +2147,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'62.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'65.0.0',toggle}),configurable:false});
 toggle();
 })();
