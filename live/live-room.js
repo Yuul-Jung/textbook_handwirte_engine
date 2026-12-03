@@ -170,6 +170,7 @@ async function pullChat() {
         const r = await fetch(ajax + '?' + chatQuery({ action: 'yj_chat_history', ...(lastId ? { after: lastId } : {}) }), { credentials: 'same-origin', cache: 'no-store' });
         const j = await r.json(); if (!r.ok) throw Error(j.error || ('HTTP ' + r.status));
         if (j.max) chatMax = j.max; if (Array.isArray(j.types)) chatTypes = j.types;
+        if (j.days) { const h = chat.querySelector('.yjl-chat-head'); h.textContent = '채팅 · ' + j.days + '일 보관'; h.title = '대화와 올린 파일은 ' + j.days + '일이 지나면 나스에서 자동으로 지워집니다'; }
         if (!historyShown) { historyShown = true; if (j.msgs.length) addChat('', '— 이전 대화 —', false, true); }
         j.msgs.forEach(renderMsg);
     } catch (e) { console.warn('chat history', e); }
@@ -183,7 +184,7 @@ async function deleteMsg(id) {
 function uploadFile(file) {
     if (!room) return;
     const ext = (file.name.includes('.') ? file.name.split('.').pop() : '').toLowerCase();
-    if (chatTypes && !chatTypes.includes(ext)) { addChat('', '이 형식은 올릴 수 없습니다: ' + file.name + ' (그림·PDF·문서·압축·코드 파일)', false, true); return; }
+    if (chatTypes && !chatTypes.includes(ext)) { addChat('', '이 형식은 올릴 수 없습니다: ' + file.name + ' (그림·PDF·글·코드 파일만 가능)', false, true); return; }
     if (file.size > chatMax) { addChat('', '파일은 ' + Math.round(chatMax / 1048576) + 'MB까지 올릴 수 있습니다: ' + file.name, false, true); return; }
     const note = el('div', 'yjl-msg yjl-sys', '올리는 중 · ' + file.name + ' 0%'); log.append(note); log.scrollTop = log.scrollHeight;
     const fd = new FormData(); for (const [k, v] of chatQuery({ action: 'yj_chat_upload' })) fd.append(k, v); fd.append('file', file, file.name);
