@@ -939,8 +939,11 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 if(g.open){
                     const sec=e.parentElement;hp=Math.max(40,Math.round(g.h*contentWidth(sec)/g.w));
                     if(!/flex|grid/.test(getComputedStyle(sec).display)){
-                        const m=(n,side)=>n?Math.max(0,parseFloat(getComputedStyle(n)[side])||0):0,prev=e.previousElementSibling,next=e.nextElementSibling,m1=m(prev,'marginBottom');
-                        if(next){mt=-Math.min(m1,m(next,'marginTop'));}else{mt=-m1;mb=m1;}
+                        // 연달아 끼운 빈칸은 한 덩어리로 본다: 맨 앞 빈칸이 앞 여백을, 맨 뒤 빈칸이 뒤 여백을 맡는다(접힌 빈칸은 건너뜀).
+                        const m=(n,side)=>n?Math.max(0,parseFloat(getComputedStyle(n)[side])||0):0,isGap=n=>n?.classList.contains('yja-gap');
+                        const walk=dir=>{let x=e[dir],open=false;while(isGap(x)){if(x.dataset.open==='true')open=true;x=x[dir];}return [x,open];};
+                        const [prev,openBefore]=walk('previousElementSibling'),[next,openAfter]=walk('nextElementSibling'),m1=m(prev,'marginBottom');
+                        if(next){if(!openBefore)mt=-Math.min(m1,m(next,'marginTop'));}else{if(!openBefore)mt=-m1;if(!openAfter)mb=m1;}
                     }
                 }
                 const st=e.style;if(st.height!==hp+'px')st.height=hp+'px';if(st.marginTop!==mt+'px')st.marginTop=mt+'px';if(st.marginBottom!==mb+'px')st.marginBottom=mb+'px';
