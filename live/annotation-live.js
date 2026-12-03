@@ -1994,8 +1994,11 @@ const edgeCss = `
 .yja-board-nav button.yja-board-edit:hover:not(:disabled){background:#e2dff7!important}
 .yja-board-nav button.yja-board-del:not(:disabled){color:#a52232!important;border-color:#c9707c!important}
 .yja-ui .yja-board-top{grid-column:1/-1;display:flex;border-bottom:1px solid #51545b;padding-bottom:4px}
+.yja-ui .yja-board-top+.yja-board-top{padding-top:0}
 .yja-ui .yja-board-top button{flex:1;display:flex!important;flex-direction:row;align-items:center;justify-content:center;gap:5px;min-height:32px!important;background:#2f5f8f!important;border-color:#4f86bd!important}
 .yja-ui .yja-board-top button[aria-pressed=true]{background:#a9d3ff!important;color:#10273f!important}
+.yja-ui .yja-board-top button[aria-label="부분판서"]{background:#8a4a12!important;border-color:#c2620e!important}
+.yja-ui .yja-board-top button[aria-label="부분판서"][aria-pressed=true]{background:#ffd8b0!important;color:#4a2306!important}
 .yja-ui .yja-board-top button small{font-size:12px!important;font-weight:700!important;letter-spacing:0!important}
 .yja-ui .yja-board-top button svg{width:16px!important;height:16px!important}
 .yja-ui[data-dock=bottom] .yja-board-top{border-bottom:0;padding-bottom:0}
@@ -2006,7 +2009,7 @@ const edgeCss = `
 .yja-ui .yja-size-row .yja-size-label{font-size:10px;color:#d5d7de;margin-right:2px;white-space:nowrap}
 .yja-ui .yja-size-row button{flex:1;min-width:0!important;min-height:24px!important;padding:1px!important;font-size:10px!important;white-space:nowrap}
 .yja-ui[data-dock=bottom] .yja-size-row{flex-basis:auto;border-bottom:0;padding-bottom:0}
-.yja-ui button[aria-label="판서노트"] small{white-space:nowrap!important;font-size:9.5px!important;letter-spacing:-.4px}
+.yja-ui button[aria-label="판서노트"] small,.yja-ui button[aria-label="부분판서"] small{white-space:nowrap!important;font-size:9.5px!important;letter-spacing:-.4px}
 .yja-board-nav button.yja-board-back:focus-visible{outline:3px solid #15171c;outline-offset:2px}
 /* v45: direct text editing and local note actions, no modal backdrop. */
 .yja-inline-note.yja-text-dialog{position:fixed;display:grid;gap:3px;width:max-content;max-width:calc(100vw - 8px);margin:0;padding:3px;border:1px solid #79b8fb;background:#24262c;border-radius:6px;box-shadow:0 4px 14px #0004;z-index:2147483003}
@@ -2088,7 +2091,10 @@ function installEdgeDrawer() {
   const topbar=panel.querySelector('.yja-topbar');if(topbar)topbar.after(sizeRow);else panel.prepend(sizeRow);
   // v53: 자주 쓰는 '판서노트' 단추를 맨 위(글자 줄 바로 아래)에 넓게 둔다. 같은 단추를 옮기므로 동작·단축키는 그대로.
   const boardBtn=panel.querySelector('button[aria-label="판서노트"]');
-  if(boardBtn){const wrap=document.createElement('div');wrap.className='yja-board-top';sizeRow.after(wrap);wrap.append(boardBtn);}
+  // v62: 자주 쓰는 '부분판서'도 같은 줄(판서노트 오른쪽)에 둔다.
+  const gapBtn=panel.querySelector('button[aria-label="부분판서"]');
+  let after=sizeRow;
+  for(const btn of [boardBtn,gapBtn]){if(!btn)continue;const wrap=document.createElement('div');wrap.className='yja-board-top';after.after(wrap);wrap.append(btn);after=wrap;}
   let sizing=false;
   function applySize(){
     if(sizing)return;sizing=true;
@@ -2150,6 +2156,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_LIVE_V1', {value: Object.freeze({version:'61.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_LIVE_V1', {value: Object.freeze({version:'62.0.0',toggle}),configurable:false});
 toggle();
 })();
