@@ -4,6 +4,7 @@
  * 통신: LiveKit 데이터 통로(신뢰 전송) + 음성(강사 마이크, 강사가 허락한 수강생 마이크).
  * 화면 공유: 강사가 '화면 공유'를 누르면 고른 화면(창·탭·전체)을 초당 10장으로 보낸다. 수강생 화면은 교재 위에
  *         강사 화면을 덮어 보여 주고, 공유가 끝나면 교재·판서로 돌아간다. 정지 화면이 목적이라 해상도를 지킨다.
+ *         '이 화면에 판서'를 누르면 지금 공유 화면 한 장을 새 판서노트에 붙이고, 수강생 화면도 그 판서노트로 넘긴다.
  * 발언권: 수강생 열쇠에는 음성 송출 권한이 없다. 강사가 '발언 허락'을 누르면 LiveKit 서버가 그 수강생에게만
  *         마이크 권한을 주고, '회수'하면 서버가 마이크를 강제로 끊는다(수강생 화면을 고쳐도 우회 불가).
  */
@@ -74,12 +75,16 @@ const attA = el('a', 'yjl-btn', '출석 기록'); attA.hidden = true; attA.title
 const endBtn = mk('수업 종료', 'yjl-end'); endBtn.hidden = true;
 const shareBtn = mk('화면 공유', 'yjl-share'); shareBtn.setAttribute('aria-pressed', 'false'); shareBtn.hidden = true;
 shareBtn.title = '내 화면(창·탭·화면 전체)을 수강생에게 보여 줍니다. 멈추면 수강생 화면이 교재로 돌아갑니다';
+const snapBtn = mk('이 화면에 판서', 'yjl-attn'); snapBtn.hidden = true;
+snapBtn.title = '지금 공유 중인 화면 한 장을 새 판서노트에 붙입니다. 수강생 화면도 그 판서노트로 넘어갑니다';
+const showBtn = mk('공유 화면 다시 보이기'); showBtn.hidden = true;
+showBtn.title = '수강생 화면을 다시 공유 화면으로 바꿉니다';
 // 수강생용
 const listenBtn = mk('소리 듣기', 'yjl-attn'); listenBtn.setAttribute('aria-pressed', 'false'); listenBtn.hidden = true;
 const handBtn = mk('손들기'); handBtn.setAttribute('aria-pressed', 'false'); handBtn.hidden = true;
 const smicBtn = mk('내 마이크 켜기', ''); smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.hidden = true;
 const viewBtn = mk('교재 보기'); viewBtn.hidden = true; viewBtn.title = '강사 화면과 교재를 바꿔 봅니다';
-bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(shareBtn, followBtn); bar.insertBefore(adminBtn, followBtn);
+bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(shareBtn, followBtn); bar.insertBefore(snapBtn, followBtn); bar.insertBefore(showBtn, followBtn); bar.insertBefore(adminBtn, followBtn);
 bar.insertBefore(attA, followBtn); bar.insertBefore(endBtn, followBtn);
 bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn); bar.insertBefore(viewBtn, followBtn);
 const audioBox = el('div'); audioBox.hidden = true;
@@ -480,9 +485,11 @@ function onMyPermissions() {
 const SHARE_CAPTURE = { audio: false, resolution: { width: 1920, height: 1080, frameRate: 10 }, contentHint: 'detail',
     selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
 const SHARE_PUBLISH = { screenShareEncoding: { maxBitrate: 1500000, maxFramerate: 10 }, simulcast: false, degradationPreference: 'maintain-resolution' };
-let shareOn = false;
+let shareOn = false, screenShown = true;
 function shareState(on) {
     shareOn = on;
+    if (on) screenShown = true;
+    snapBtn.hidden = !on; showBtn.hidden = !on || screenShown;
     shareBtn.textContent = on ? '화면 공유 중 · 멈추기' : '화면 공유';
     shareBtn.setAttribute('aria-pressed', String(on));
     if (role === 'teacher' && !ended) setStatus('수업 중 (판서' + (micOn ? '·음성' : '') + (on ? '·화면' : '') + ' 송출)', 'on');
@@ -501,8 +508,58 @@ async function setShare(on) {
     if (on) addChat('', '화면 공유를 시작했습니다. 멈추면 수강생 화면이 교재로 돌아갑니다.', false, true);
 }
 shareBtn.onclick = () => setShare(!shareOn);
+/* 강사: 수강생 화면에 공유 화면을 보일지(보임) 판서노트를 보일지(숨김) 알린다 */
+function showScreenToStudents(show, to) {
+    screenShown = show; showBtn.hidden = !shareOn || show;
+    sendObj('ctl', { t: 'screen', show }, to);
+}
+showBtn.onclick = () => showScreenToStudents(true);
+/* 강사: 지금 공유 화면 한 장 → 새 판서노트에 붙이기 */
+async function grabShareFrame() {
+    const pub = room.localParticipant.getTrackPublication(LK.Track.Source.ScreenShare);
+    const mst = pub?.track?.mediaStreamTrack;
+    if (!mst || mst.readyState !== 'live') throw Error('공유 중인 화면이 없습니다');
+    let bmp = null;
+    if (window.ImageCapture) { try { bmp = await new ImageCapture(mst).grabFrame(); } catch {} }
+    if (!bmp) {
+        const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = new MediaStream([mst]);
+        await v.play(); await new Promise(r => setTimeout(r, 120));
+        bmp = await createImageBitmap(v); v.pause(); v.srcObject = null;
+    }
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    try {
+        c.getContext('2d').drawImage(bmp, 0, 0);
+        const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+        if (!blob) throw Error('화면을 그림으로 바꾸지 못했습니다');
+        return blob;
+    } finally { bmp.close?.(); c.width = 0; c.height = 0; }
+}
+const waitFor = (test, ms) => new Promise(ok => { const t0 = Date.now(); const k = setInterval(() => { if (test() || Date.now() - t0 > ms) { clearInterval(k); ok(test()); } }, 80); });
+async function snapToBoard() {
+    const E = engine();
+    if (!E || !engineReady || !E.pasteImage) { addChat('', '이 쪽에서는 판서노트를 열 수 없습니다(판서 엔진 준비 전).', false, true); return; }
+    snapBtn.disabled = true;
+    try {
+        const blob = await grabShareFrame();
+        if (!boardOpen()) { const b = button('판서노트'); if (b) b.click(); await waitFor(boardOpen, 3000); }
+        if (!boardOpen()) throw Error('판서노트를 열지 못했습니다');
+        // 새 판서노트 한 장을 만들어 그 위에 붙인다(기존 판서노트 내용과 겹치지 않게)
+        const nb = fdoc().querySelector(".yja-board-nav button[aria-label='새 판서노트']");
+        if (nb && !nb.disabled) { nb.click(); await new Promise(r => setTimeout(r, 250)); }
+        const board = fdoc().querySelector('.yja-board');
+        if (board) { board.scrollIntoView({ block: 'start', behavior: 'instant' }); await new Promise(r => setTimeout(r, 150)); }
+        let pic = blob; try { pic = new (fwin().Blob)([blob], { type: blob.type }); } catch {}   // 교재 창 쪽 Blob으로 넘긴다
+        const ok = await E.pasteImage(pic);
+        if (!ok) throw Error('판서노트에 붙이지 못했습니다(판서 도구함의 안내 문구를 확인하세요)');
+        teacherTick(); teacherView(true);
+        showScreenToStudents(false);            // 수강생 화면도 판서노트로 넘긴다
+        addChat('', '공유 화면을 새 판서노트에 붙였습니다. 그 위에 판서하세요. 다시 공유 화면을 보이려면 "공유 화면 다시 보이기".', false, true);
+    } catch (e) { addChat('', '이 화면을 판서노트에 붙이지 못했습니다: ' + (e.message || e), false, true); }
+    snapBtn.disabled = false;
+}
+snapBtn.onclick = () => snapToBoard();
 /* 수강생: 강사 화면을 교재 위에 덮어 보여 준다 */
-let screenTrack = null, showScreen = true;
+let screenTrack = null, showScreen = true, teacherShow = true;   // teacherShow: 강사가 마지막으로 정한 보임/숨김
 function screenLayout() {
     const has = !!screenTrack;
     screenBox.hidden = !(has && showScreen);
@@ -512,14 +569,14 @@ function screenLayout() {
 }
 function attachScreen(track) {
     detachScreen();
-    screenTrack = track; showScreen = true;
+    screenTrack = track; showScreen = teacherShow;
     const v = track.attach(); v.muted = true; v.playsInline = true; v.autoplay = true;
     screenBox.append(v); screenLayout();
     addChat('', '강사가 화면을 보여 주고 있습니다. 위쪽 "교재 보기"로 교재와 바꿔 볼 수 있습니다.', false, true);
 }
 function detachScreen(track) {
     if (track && track !== screenTrack) return;
-    const t = screenTrack; screenTrack = null;
+    const t = screenTrack; screenTrack = null; teacherShow = true;
     if (t) { for (const v of t.detach()) v.remove(); addChat('', '강사 화면 공유가 끝났습니다. 교재 화면으로 돌아갑니다.', false, true); }
     screenBox.querySelectorAll('video').forEach(v => v.remove());
     screenLayout();
@@ -585,7 +642,7 @@ async function connect() {
         const fromTeacher = (() => { try { return JSON.parse(participant?.metadata || '{}').role === 'teacher'; } catch { return false; } })();
         if (topic === 'chat') { addChat(participant?.name || participant?.identity || '?', String(m.text || '').slice(0, 500), false, false); return; }
         if (role === 'teacher') {
-            if (topic === 'ctl' && m.t === 'hello' && participant) { const f = fullState(); if (f) sendObj('ink', f, [participant.identity]); sendObj('view', viewState(), [participant.identity]); }
+            if (topic === 'ctl' && m.t === 'hello' && participant) { const f = fullState(); if (f) sendObj('ink', f, [participant.identity]); sendObj('view', viewState(), [participant.identity]); if (shareOn) sendObj('ctl', { t: 'screen', show: screenShown }, [participant.identity]); }
             if (topic === 'ctl' && m.t === 'state' && participant) { peers.set(participant.identity, { listen: !!m.listen, hand: !!m.hand, mic: !!m.mic }); renderPeers();
                 if (m.hand) addChat('', (participant.name || participant.identity) + ' 님이 손을 들었습니다', false, true); }
             return;
@@ -594,6 +651,7 @@ async function connect() {
         if (topic === 'ctl') {
             if (m.t === 'play' && !m.on && listening) { setListen(false); addChat('', '강사가 이 기기의 소리를 껐습니다(하울링 방지). 이어폰을 끼고 "소리 듣기"를 누르면 다시 들립니다.', false, true); }
             else if (m.t === 'hand-down' && hand) setHand(false);
+            else if (m.t === 'screen') { teacherShow = showScreen = !!m.show; screenLayout(); }
             else if (m.t === 'ask') sendState();
             else if (m.t === 'end') classOver('강사가 수업을 끝냈습니다. 잠시 뒤 교재 화면으로 돌아갑니다.');
             return;
