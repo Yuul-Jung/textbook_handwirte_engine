@@ -64,6 +64,14 @@ const css = el('style'); css.textContent = `
 .yjl-screen{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:#111317}.yjl-screen[hidden]{display:none}
 .yjl-screen video{width:100%;height:100%;object-fit:contain;background:#111317}
 .yjl-screen-tag{position:absolute;left:10px;top:8px;font-size:12px;color:#d5d7de;background:rgba(20,22,26,.75);border-radius:4px;padding:2px 8px;pointer-events:none}
+.yjl-head{display:flex;align-items:baseline;gap:6px;min-width:0}.yjl-msg .yjl-head b{display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yjl-msg .yjl-head b.yjl-t{color:#ffd8b0}
+.yjl-head time{font-size:11px;color:#8d9098;flex:none}.yjl-del{margin-left:auto;font:inherit;font-size:12px;line-height:1;background:none;border:0;color:#8d9098;cursor:pointer;padding:0 2px}.yjl-del:hover,.yjl-del:focus-visible{color:#ff8a8f}
+.yjl-text{display:block;white-space:pre-wrap}
+.yjl-img{display:block;margin-top:5px}.yjl-img img{display:block;max-width:100%;max-height:220px;border-radius:6px;background:#1f2126}
+.yjl-file{display:flex;align-items:center;gap:6px;margin-top:5px;padding:6px 8px;border-radius:6px;background:#24262b;border:1px solid #444851;color:#e6e7ea;text-decoration:none;font-size:13px}
+.yjl-file:hover,.yjl-file:focus-visible{border-color:#8ab4ff}.yjl-file-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yjl-file small{color:#9a9ca3;flex:none}
+.yjl-attach{padding:5px 9px;font-size:15px;line-height:1}
+.yjl-chat.yjl-drop{outline:2px dashed #8ab4ff;outline-offset:-4px}
 @media(max-width:760px){.yjl-side{width:auto;height:45%;border-left:0;border-top:1px solid #3b3f47}.yjl-side .yjl-chat{height:auto;border-top:0}}`;
 document.head.append(css);
 const mk = (text, cls) => { const b = el('button', 'yjl-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
@@ -106,7 +114,9 @@ const log = el('div', 'yjl-log'); log.setAttribute('role', 'log'); log.setAttrib
 const form = el('form', 'yjl-form');
 const input = el('input'); input.type = 'text'; input.maxLength = 500; input.placeholder = '메시지 입력 후 Enter'; input.setAttribute('aria-label', '채팅 메시지');
 const send = el('button', 'yjl-btn yjl-send', '보내기'); send.type = 'submit';
-form.append(input, send); chat.append(el('div', 'yjl-chat-head', '채팅'), log, form);
+const attach = el('button', 'yjl-btn yjl-attach', '📎'); attach.type = 'button'; attach.title = '파일·그림 올리기 (채팅 칸에 끌어 놓거나 Ctrl+V로 그림 붙여넣기도 됨)'; attach.setAttribute('aria-label', '파일 올리기');
+const picker = el('input'); picker.type = 'file'; picker.multiple = true; picker.hidden = true;
+form.append(attach, input, send, picker); chat.append(el('div', 'yjl-chat-head', '채팅'), log, form);
 const side = el('div', 'yjl-side'); side.append(admin, chat);
 main.append(stage, side); app.append(bar, main, audioBox);
 const sideFit = () => { side.hidden = admin.hidden && chat.hidden; admin.style.maxHeight = chat.hidden ? 'none' : ''; };
@@ -120,6 +130,77 @@ function addChat(name, text, mine, system) {
     log.append(row); log.scrollTop = log.scrollHeight;
     while (log.children.length > 300) log.firstChild.remove();
 }
+
+
+/* ---------- 채팅 기록·파일 (나스 저장) ----------
+ * 글·파일은 먼저 나스에 저장하고, 다른 사람에게는 '새 대화 있음(번호)'만 보낸다. 받은 사람은 나스에서 가져와 그린다
+ * (이름·파일 주소를 다른 사람이 꾸밀 수 없음). 늦게 들어와도 최근 대화가 보인다. 강사는 메시지를 지울 수 있다. */
+const msgRows = new Map(); let lastId = 0, chatMax = 20971520, chatTypes = null, pulling = false, pullAgain = false, historyShown = false;
+const fmtSize = n => n < 1024 ? n + 'B' : n < 1048576 ? Math.round(n / 1024) + 'KB' : (n / 1048576).toFixed(1) + 'MB';
+const fmtTime = t => new Date(t * 1000).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+function chatQuery(extra) { return new URLSearchParams({ course, _wpnonce: nonce, dev: device, nick, ...extra }); }
+async function chatPost(action, extra) {
+    const r = await fetch(ajax, { method: 'POST', credentials: 'same-origin', body: chatQuery({ action, ...extra }) });
+    let j = null; try { j = await r.json(); } catch {} if (!r.ok || !j) throw Error(j?.error || ('HTTP ' + r.status)); return j;
+}
+function renderMsg(m) {
+    if (!m || !Number.isInteger(m.id) || msgRows.has(m.id)) return;
+    lastId = Math.max(lastId, m.id);
+    const stick = nearBottom(), row = el('div', 'yjl-msg' + (m.name === myName ? ' yjl-mine' : '')), head = el('div', 'yjl-head'), b = el('b', '', m.name);
+    if (m.role === 'teacher') b.classList.add('yjl-t');
+    head.append(b, el('time', '', fmtTime(m.at)));
+    if (role === 'teacher') { const x = el('button', 'yjl-del', '✕'); x.type = 'button'; x.title = '이 메시지 지우기'; x.setAttribute('aria-label', '메시지 지우기'); x.onclick = () => deleteMsg(m.id); head.append(x); }
+    row.append(head);
+    if (m.text) row.append(el('span', 'yjl-text', m.text));
+    const f = m.file;
+    if (f && typeof f.url === 'string' && f.url.startsWith(ajax + '?action=yj_chat_file&')) {
+        if (f.image) { const a = el('a', 'yjl-img'); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; a.title = f.name + ' · 누르면 크게'; const img = el('img'); img.loading = 'lazy'; img.alt = f.name; img.src = f.url; img.onload = () => { if (stick) log.scrollTop = log.scrollHeight; }; a.append(img); row.append(a); }
+        else { const a = el('a', 'yjl-file'); a.href = f.url; a.download = f.name; a.rel = 'noopener'; a.append(el('span', '', '📄'), el('span', 'yjl-file-name', f.name), el('small', '', fmtSize(f.size))); row.append(a); }
+    }
+    msgRows.set(m.id, row); log.append(row);
+    while (log.children.length > 300) { const first = log.firstChild; if (first.dataset?.id) msgRows.delete(+first.dataset.id); first.remove(); }
+    row.dataset.id = m.id;
+    if (stick || m.name === myName) log.scrollTop = log.scrollHeight;
+}
+function removeMsg(id) { const r = msgRows.get(id); if (r) { r.remove(); msgRows.delete(id); } }
+async function pullChat() {
+    if (!nonce) return; if (pulling) { pullAgain = true; return; } pulling = true;
+    try {
+        const r = await fetch(ajax + '?' + chatQuery({ action: 'yj_chat_history', ...(lastId ? { after: lastId } : {}) }), { credentials: 'same-origin', cache: 'no-store' });
+        const j = await r.json(); if (!r.ok) throw Error(j.error || ('HTTP ' + r.status));
+        if (j.max) chatMax = j.max; if (Array.isArray(j.types)) chatTypes = j.types;
+        if (!historyShown) { historyShown = true; if (j.msgs.length) addChat('', '— 이전 대화 —', false, true); }
+        j.msgs.forEach(renderMsg);
+    } catch (e) { console.warn('chat history', e); }
+    finally { pulling = false; if (pullAgain) { pullAgain = false; pullChat(); } }
+}
+async function deleteMsg(id) {
+    if (!confirm('이 메시지를 지울까요? 모든 사람 화면과 나스 기록에서 지워집니다.')) return;
+    try { await chatPost('yj_chat_delete', { id }); removeMsg(id); sendObj('chat-del', { id }); }
+    catch (e) { addChat('', '지우지 못했습니다: ' + (e.message || e), false, true); }
+}
+function uploadFile(file) {
+    if (!room) return;
+    const ext = (file.name.includes('.') ? file.name.split('.').pop() : '').toLowerCase();
+    if (chatTypes && !chatTypes.includes(ext)) { addChat('', '이 형식은 올릴 수 없습니다: ' + file.name + ' (그림·PDF·문서·압축·코드 파일)', false, true); return; }
+    if (file.size > chatMax) { addChat('', '파일은 ' + Math.round(chatMax / 1048576) + 'MB까지 올릴 수 있습니다: ' + file.name, false, true); return; }
+    const note = el('div', 'yjl-msg yjl-sys', '올리는 중 · ' + file.name + ' 0%'); log.append(note); log.scrollTop = log.scrollHeight;
+    const fd = new FormData(); for (const [k, v] of chatQuery({ action: 'yj_chat_upload' })) fd.append(k, v); fd.append('file', file, file.name);
+    const x = new XMLHttpRequest(); x.open('POST', ajax); x.withCredentials = true;
+    x.upload.onprogress = e => { if (e.lengthComputable) note.textContent = '올리는 중 · ' + file.name + ' ' + Math.round(e.loaded / e.total * 100) + '%'; };
+    x.onload = () => { note.remove(); let j = null; try { j = JSON.parse(x.responseText); } catch {}
+        if (x.status === 200 && j?.msg) { renderMsg(j.msg); sendObj('chat', { sync: j.msg.id, text: '(파일) ' + j.msg.file.name }); }
+        else addChat('', '올리지 못했습니다: ' + (j?.error || ('HTTP ' + x.status)) + ' · ' + file.name, false, true); };
+    x.onerror = () => { note.remove(); addChat('', '올리지 못했습니다(연결 오류): ' + file.name, false, true); };
+    x.send(fd);
+}
+attach.onclick = () => picker.click();
+picker.onchange = () => { [...picker.files].slice(0, 10).forEach(uploadFile); picker.value = ''; };
+input.addEventListener('paste', e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); files.slice(0, 10).forEach(uploadFile); } });
+chat.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); chat.classList.add('yjl-drop'); } });
+chat.addEventListener('dragleave', e => { if (!chat.contains(e.relatedTarget)) chat.classList.remove('yjl-drop'); });
+chat.addEventListener('drop', e => { chat.classList.remove('yjl-drop'); const files = [...(e.dataTransfer?.files || [])]; if (files.length) { e.preventDefault(); files.slice(0, 10).forEach(uploadFile); } });
 
 /* ---------- 큰 메시지 나눠 보내기 ---------- */
 let room = null, role = 'student', myName = '';
@@ -640,7 +721,8 @@ async function connect() {
     room.on(LK.RoomEvent.DataReceived, (payload, participant, kind, topic) => {
         let m; try { m = receive(payload, participant?.identity || '?'); } catch { return; } if (!m) return;
         const fromTeacher = (() => { try { return JSON.parse(participant?.metadata || '{}').role === 'teacher'; } catch { return false; } })();
-        if (topic === 'chat') { addChat(participant?.name || participant?.identity || '?', String(m.text || '').slice(0, 500), false, false); return; }
+        if (topic === 'chat') { if (Number.isInteger(m.sync) && nonce) pullChat(); else addChat(participant?.name || participant?.identity || '?', String(m.text || '').slice(0, 500), false, false); return; }
+        if (topic === 'chat-del') { if (fromTeacher && Number.isInteger(m.id)) removeMsg(m.id); return; }
         if (role === 'teacher') {
             if (topic === 'ctl' && m.t === 'hello' && participant) { const f = fullState(); if (f) sendObj('ink', f, [participant.identity]); sendObj('view', viewState(), [participant.identity]); if (shareOn) sendObj('ctl', { t: 'screen', show: screenShown }, [participant.identity]); }
             if (topic === 'ctl' && m.t === 'state' && participant) { peers.set(participant.identity, { listen: !!m.listen, hand: !!m.hand, mic: !!m.mic }); renderPeers();
@@ -674,6 +756,7 @@ async function connect() {
     });
     room.on(LK.RoomEvent.Reconnecting, () => setStatus('다시 연결 중', 'warn'));
     room.on(LK.RoomEvent.Reconnected, () => { setStatus(role === 'teacher' ? '수업 중 (판서 송출)' : '강사 판서를 받는 중', 'on'); if (role === 'student') sendObj('ctl', { t: 'hello' }); });
+    pullChat(); setInterval(pullChat, 15000);        // 최근 대화 불러오기 + 놓친 메시지 보충
     try { await room.connect(info.url, info.token); }
     catch (e) { setStatus('실시간 서버에 연결하지 못했습니다: ' + (e.message || e), 'err'); return; }
     count();
@@ -716,8 +799,10 @@ who.addEventListener('click', async () => {
     await askName(); addChat('', '이름을 "' + nick + '"(으)로 바꿨습니다. 새로고침하면 모두에게 새 이름으로 보입니다.', false, true); beat('on');
 });
 form.addEventListener('submit', e => {
-    e.preventDefault(); const text = input.value.trim(); if (!text || !room) return;
-    sendObj('chat', { text: text.slice(0, 500) }); addChat(myName, text.slice(0, 500), true, false); input.value = '';
+    e.preventDefault(); const text = input.value.trim().slice(0, 500); if (!text || !room) return; input.value = '';
+    // 나스에 먼저 저장(기록). 저장이 안 되면 예전처럼 바로 보내기만 한다.
+    chatPost('yj_chat_send', { text }).then(j => { renderMsg(j.msg); sendObj('chat', { sync: j.msg.id, text }); })
+        .catch(err => { sendObj('chat', { text }); addChat(myName, text, true, false); addChat('', '대화 기록에 저장하지 못했습니다: ' + (err.message || err), false, true); });
 });
 (async () => {
     if (app.dataset.teacher === '0' && !nick) await askName();     // 처음 들어온 수강생 기기만 이름을 묻는다
