@@ -24,7 +24,7 @@ rules = [
      "restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);"
      # 바뀌지 않은 획은 기존 객체를 그대로 써서 화면 요소를 다시 만들지 않는다(휴대폰 깜빡임 방지)
      "const prev=new Map(strokes.map(x=>[x.id,x]));next.strokes=next.strokes.map(x=>{const q=prev.get(x.id);return q&&JSON.stringify(q)===JSON.stringify(x)?q:x;});"
-     "commit(next.strokes,next.boards,next.activeBoard);return true;},"
+     "commit(next.strokes,next.boards,next.activeBoard,next.gaps);return true;},"
      "busy:()=>!!live});\n"
      "        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({", 1),
     ("            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;",
@@ -47,7 +47,9 @@ rules = [
      # 레이저 포인터: 강사는 현재 위치를 읽고, 수강생은 받은 위치에 표시(1.5초 동안 소식 없으면 사라짐)
      "laser:()=>{if(!laserPoint||typeof laserPoint.anchor!=='string')return null;return JSON.stringify({anchor:laserPoint.anchor,point:[+laserPoint.point[0].toFixed(4),+laserPoint.point[1].toFixed(4)]});},"
      "showLaser:o=>{if(!o||typeof o.anchor!=='string'||!Array.isArray(o.point)||!o.point.slice(0,2).every(v=>Number.isFinite(v)&&v>=0&&v<=1)){clearLaser();return;}"
-     "clearTimeout(laserTimer);laserPoint={anchor:o.anchor,point:[o.point[0],o.point[1],1]};try{drawLaser();}catch{laserPoint=null;}laserTimer=setTimeout(clearLaser,1500);}});\n"
+     "clearTimeout(laserTimer);laserPoint={anchor:o.anchor,point:[o.point[0],o.point[1],1]};try{drawLaser();}catch{laserPoint=null;}laserTimer=setTimeout(clearLaser,1500);},"
+     # v59: '이 화면에 판서' — 공유 화면 한 장을 그림으로 붙인다
+     "pasteImage:b=>{if(!b||typeof b.arrayBuffer!=='function'||!/^image\\//.test(b.type||''))return Promise.reject(Error('그림 없음'));if(live)return Promise.reject(Error('입력 진행 중'));const n=strokes.length;return pasteImage(b).then(()=>strokes.length>n);}});\n"
      "        var remotePreview=[];", 1),
 ]
 out = src
