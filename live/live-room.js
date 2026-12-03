@@ -72,6 +72,33 @@ const css = el('style'); css.textContent = `
 .yjl-file:hover,.yjl-file:focus-visible{border-color:#8ab4ff}.yjl-file-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yjl-file small{color:#9a9ca3;flex:none}
 .yjl-attach{padding:5px 9px;font-size:15px;line-height:1}
 .yjl-chat.yjl-drop{outline:2px dashed #8ab4ff;outline-offset:-4px}
+/* 교재와 같은 밝은 색(종이 #f1f2ee · 흰 카드 · 보라 #4635b1)으로 맞춤 */
+html,body{background:#f1f2ee!important;color:#15171c!important}
+.yjl-bar{background:#fff;border-bottom:1px solid #dddfd8;color:#15171c}
+.yjl-title{color:#4635b1;font-weight:700}.yjl-status{color:#4a4f5a}.yjl-who,.yjl-people{color:#676d78}
+.yjl-btn{color:#15171c;background:#fff;border:1px solid #cfd2ca}.yjl-btn:hover{background:#edeafa;border-color:#b9b3e6}
+.yjl-btn[aria-pressed=true]{background:#4635b1;border-color:#4635b1;color:#fff}
+.yjl-btn:focus-visible,.yjl-form input:focus-visible{outline:2px solid #4635b1;outline-offset:1px}
+.yjl-stage{background:#f1f2ee}
+.yjl-side{background:#fff;border-left:1px solid #dddfd8}.yjl-chat{background:#fff;border-left:0}
+.yjl-chat-head,.yjl-admin-head{color:#15171c;border-bottom:1px solid #dddfd8;background:#fafaf7}
+.yjl-admin{border-bottom:1px solid #dddfd8}
+.yjl-msg{background:#f4f4f0;color:#15171c;border:1px solid #e6e7e1}.yjl-msg b,.yjl-msg .yjl-head b{color:#4635b1}.yjl-msg .yjl-head b.yjl-t{color:#a24f0b}
+.yjl-mine{background:#edeafa;border-color:#d9d3f5}
+.yjl-sys{background:none;border:0;color:#676d78}
+.yjl-head time{color:#8a8f98}.yjl-del{color:#9aa0a8}.yjl-del:hover,.yjl-del:focus-visible{color:#c8303a}
+.yjl-file{background:#fff;border:1px solid #dddfd8;color:#15171c}.yjl-file:hover,.yjl-file:focus-visible{border-color:#4635b1}.yjl-file small{color:#676d78}
+.yjl-img img{background:#f1f2ee;border:1px solid #e6e7e1}
+.yjl-form{border-top:1px solid #dddfd8;background:#fafaf7}
+.yjl-form input{background:#fff;color:#15171c;border:1px solid #cfd2ca}.yjl-form input::placeholder{color:#8a8f98}
+.yjl-send{background:#4635b1;border-color:#4635b1;color:#fff}.yjl-send:hover{background:#3a2c96}
+.yjl-chat.yjl-drop{outline-color:#4635b1}
+.yjl-row{background:#f4f4f0;border:1px solid #e6e7e1;color:#15171c}.yjl-empty{color:#676d78}
+.yjl-badge{background:#ecede8;color:#4a4f5a}.yjl-badge[data-k=listen]{background:#dff3e8;color:#1f6b45}.yjl-badge[data-k=talk]{background:#edeafa;color:#4635b1}
+.yjl-meter{background:#e6e7e1}
+.yjl-end{border-color:#e5a3a7;color:#c8303a}.yjl-end:hover{background:#c8303a;color:#fff}
+.yjl-share[aria-pressed=true]{background:#4635b1;border-color:#4635b1;color:#fff}
+@media(max-width:760px){.yjl-side{border-top:1px solid #dddfd8!important}}
 @media(max-width:760px){.yjl-side{width:auto;height:45%;border-left:0;border-top:1px solid #3b3f47}.yjl-side .yjl-chat{height:auto;border-top:0}}`;
 document.head.append(css);
 const mk = (text, cls) => { const b = el('button', 'yjl-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
