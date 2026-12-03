@@ -2,6 +2,8 @@
  * 강사: 교재 화면(iframe)에 판서 Live 엔진을 붙이고, 판서·쪽·스크롤·판서노트 상태를 실시간으로 보낸다.
  * 수강생: 강사가 보는 쪽으로 따라가고, 강사 판서를 그대로 그린다(보기 전용). 채팅은 모두 가능.
  * 통신: LiveKit 데이터 통로(신뢰 전송) + 음성(강사 마이크, 강사가 허락한 수강생 마이크).
+ * 화면 공유: 강사가 '화면 공유'를 누르면 고른 화면(창·탭·전체)을 초당 10장으로 보낸다. 수강생 화면은 교재 위에
+ *         강사 화면을 덮어 보여 주고, 공유가 끝나면 교재·판서로 돌아간다. 정지 화면이 목적이라 해상도를 지킨다.
  * 발언권: 수강생 열쇠에는 음성 송출 권한이 없다. 강사가 '발언 허락'을 누르면 LiveKit 서버가 그 수강생에게만
  *         마이크 권한을 주고, '회수'하면 서버가 마이크를 강제로 끊는다(수강생 화면을 고쳐도 우회 불가).
  */
@@ -57,6 +59,10 @@ const css = el('style'); css.textContent = `
 .yjl-badge{font-size:11px;padding:0 6px;border-radius:9px;background:#383b42;color:#c6c8ce;white-space:nowrap}
 .yjl-badge[data-k=listen]{background:#2f6b4a;color:#e6fff0}.yjl-badge[data-k=hand]{background:#f2c14e;color:#2a2000}.yjl-badge[data-k=talk]{background:#a9d3ff;color:#10273f}
 .yjl-empty{color:#9a9ca3;font-size:12px;padding:4px 2px}
+.yjl-share[aria-pressed=true]{background:#2f6fb2;border-color:#2f6fb2;color:#fff}
+.yjl-screen{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:#111317}.yjl-screen[hidden]{display:none}
+.yjl-screen video{width:100%;height:100%;object-fit:contain;background:#111317}
+.yjl-screen-tag{position:absolute;left:10px;top:8px;font-size:12px;color:#d5d7de;background:rgba(20,22,26,.75);border-radius:4px;padding:2px 8px;pointer-events:none}
 @media(max-width:760px){.yjl-side{width:auto;height:45%;border-left:0;border-top:1px solid #3b3f47}.yjl-side .yjl-chat{height:auto;border-top:0}}`;
 document.head.append(css);
 const mk = (text, cls) => { const b = el('button', 'yjl-btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; return b; };
@@ -66,13 +72,16 @@ const meter = el('span', 'yjl-meter'); meter.append(el('i')); meter.hidden = tru
 const adminBtn = mk('참여자 관리'); adminBtn.setAttribute('aria-pressed', 'true'); adminBtn.hidden = true;
 const attA = el('a', 'yjl-btn', '출석 기록'); attA.hidden = true; attA.title = '이 강좌의 수업별 입장·퇴장 기록을 엑셀(CSV)로 내려받습니다';
 const endBtn = mk('수업 종료', 'yjl-end'); endBtn.hidden = true;
+const shareBtn = mk('화면 공유', 'yjl-share'); shareBtn.setAttribute('aria-pressed', 'false'); shareBtn.hidden = true;
+shareBtn.title = '내 화면(창·탭·화면 전체)을 수강생에게 보여 줍니다. 멈추면 수강생 화면이 교재로 돌아갑니다';
 // 수강생용
 const listenBtn = mk('소리 듣기', 'yjl-attn'); listenBtn.setAttribute('aria-pressed', 'false'); listenBtn.hidden = true;
 const handBtn = mk('손들기'); handBtn.setAttribute('aria-pressed', 'false'); handBtn.hidden = true;
 const smicBtn = mk('내 마이크 켜기', ''); smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.hidden = true;
-bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(adminBtn, followBtn);
+const viewBtn = mk('교재 보기'); viewBtn.hidden = true; viewBtn.title = '강사 화면과 교재를 바꿔 봅니다';
+bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(shareBtn, followBtn); bar.insertBefore(adminBtn, followBtn);
 bar.insertBefore(attA, followBtn); bar.insertBefore(endBtn, followBtn);
-bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn);
+bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn); bar.insertBefore(viewBtn, followBtn);
 const audioBox = el('div'); audioBox.hidden = true;
 const admin = el('aside', 'yjl-admin'); admin.setAttribute('aria-label', '참여자 관리'); admin.hidden = true;
 const allMuteBtn = mk('소리 끄기'), allRevokeBtn = mk('발언 회수'), allHandBtn = mk('손 내림');
@@ -84,6 +93,9 @@ admin.append(adminHead, list);
 const main = el('div', 'yjl-main');
 const stage = el('div', 'yjl-stage');
 const frame = el('iframe', 'yjl-frame'); frame.title = '교재'; frame.src = startUrl; stage.append(frame);
+const screenBox = el('div', 'yjl-screen'); screenBox.hidden = true; screenBox.setAttribute('aria-label', '강사 화면');
+screenBox.append(el('span', 'yjl-screen-tag', '강사 화면 · 두 번 누르면 전체 화면'));
+stage.style.position = 'relative'; stage.append(screenBox);
 const chat = el('aside', 'yjl-chat'); chat.setAttribute('aria-label', '채팅');
 const log = el('div', 'yjl-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
 const form = el('form', 'yjl-form');
@@ -342,7 +354,7 @@ async function setMic(on) {
     micBtn.textContent = on ? '마이크 켜짐 · 방송 중' : '마이크 꺼짐';
     micBtn.setAttribute('aria-pressed', String(on));
     meter.hidden = !on; startMeter(on);
-    setStatus(on ? '수업 중 (판서·음성 송출)' : '수업 중 (판서 송출)', 'on');
+    setStatus('수업 중 (판서' + (on ? '·음성' : '') + (shareOn ? '·화면' : '') + ' 송출)', 'on');
 }
 function startMeter(on) {
     cancelAnimationFrame(meterRaf); meter.firstChild.style.width = '0'; delete meter.dataset.hot; hotSince = 0;
@@ -462,6 +474,61 @@ function onMyPermissions() {
     }
 }
 
+/* ---------- 화면 공유 ---------- */
+/* 정지 화면(설계 도구·터미널) 위주: 초당 10장, 글자가 흐려지지 않게 해상도 우선, 한 사람당 최대 1.5 Mbps
+   (수강생 20명이면 나스 업로드 약 30 Mbps) */
+const SHARE_CAPTURE = { audio: false, resolution: { width: 1920, height: 1080, frameRate: 10 }, contentHint: 'detail',
+    selfBrowserSurface: 'exclude', surfaceSwitching: 'include' };
+const SHARE_PUBLISH = { screenShareEncoding: { maxBitrate: 1500000, maxFramerate: 10 }, simulcast: false, degradationPreference: 'maintain-resolution' };
+let shareOn = false;
+function shareState(on) {
+    shareOn = on;
+    shareBtn.textContent = on ? '화면 공유 중 · 멈추기' : '화면 공유';
+    shareBtn.setAttribute('aria-pressed', String(on));
+    if (role === 'teacher' && !ended) setStatus('수업 중 (판서' + (micOn ? '·음성' : '') + (on ? '·화면' : '') + ' 송출)', 'on');
+}
+async function setShare(on) {
+    if (!room) return;
+    shareBtn.disabled = true;
+    try { await room.localParticipant.setScreenShareEnabled(on, SHARE_CAPTURE, SHARE_PUBLISH); }
+    catch (e) {
+        on = false;
+        // 고르는 창에서 '취소'를 누르면 NotAllowedError가 난다 → 알림 없이 넘어간다
+        if (e && e.name !== 'NotAllowedError' && e.name !== 'AbortError') addChat('', '화면을 공유하지 못했습니다: ' + (e.message || e), false, true);
+    }
+    shareBtn.disabled = false;
+    shareState(on);
+    if (on) addChat('', '화면 공유를 시작했습니다. 멈추면 수강생 화면이 교재로 돌아갑니다.', false, true);
+}
+shareBtn.onclick = () => setShare(!shareOn);
+/* 수강생: 강사 화면을 교재 위에 덮어 보여 준다 */
+let screenTrack = null, showScreen = true;
+function screenLayout() {
+    const has = !!screenTrack;
+    screenBox.hidden = !(has && showScreen);
+    viewBtn.hidden = !has;
+    viewBtn.textContent = showScreen ? '교재 보기' : '강사 화면 보기';
+    viewBtn.classList.toggle('yjl-attn', has && !showScreen);
+}
+function attachScreen(track) {
+    detachScreen();
+    screenTrack = track; showScreen = true;
+    const v = track.attach(); v.muted = true; v.playsInline = true; v.autoplay = true;
+    screenBox.append(v); screenLayout();
+    addChat('', '강사가 화면을 보여 주고 있습니다. 위쪽 "교재 보기"로 교재와 바꿔 볼 수 있습니다.', false, true);
+}
+function detachScreen(track) {
+    if (track && track !== screenTrack) return;
+    const t = screenTrack; screenTrack = null;
+    if (t) { for (const v of t.detach()) v.remove(); addChat('', '강사 화면 공유가 끝났습니다. 교재 화면으로 돌아갑니다.', false, true); }
+    screenBox.querySelectorAll('video').forEach(v => v.remove());
+    screenLayout();
+}
+viewBtn.onclick = () => { showScreen = !showScreen; screenLayout(); };
+screenBox.addEventListener('dblclick', () => {
+    try { if (document.fullscreenElement) document.exitFullscreen(); else screenBox.requestFullscreen(); } catch {}
+});
+
 /* ---------- 수업 중 신호·출석 (20초마다) ---------- */
 let ended = false;
 function beat(state) {
@@ -476,6 +543,7 @@ function classOver(text) {
     const over = el('div', 'yjl-over', text); stage.style.position = 'relative'; stage.append(over);
     setStatus('수업 종료', 'off');
     try { room.localParticipant.setMicrophoneEnabled(false); } catch {}
+    try { if (shareOn) room.localParticipant.setScreenShareEnabled(false); } catch {}
     setTimeout(() => { try { room.disconnect(); } catch {} }, 800);
     setTimeout(() => { location.href = startUrl; }, 4000);
 }
@@ -502,8 +570,16 @@ async function connect() {
     app.dataset.role = role;
     room = new LK.Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: audioOpts,
         publishDefaults: { dtx: true, red: true, ...(LK.AudioPresets?.speech ? { audioPreset: LK.AudioPresets.speech } : {}) } });
-    room.on(LK.RoomEvent.TrackSubscribed, track => { if (track.kind === 'audio') attachAudio(track); });
-    room.on(LK.RoomEvent.TrackUnsubscribed, track => { if (track.kind === 'audio') detachAudio(track); });
+    room.on(LK.RoomEvent.TrackSubscribed, (track, pub, p) => {
+        if (track.kind === 'audio') attachAudio(track);
+        else if (track.source === LK.Track.Source.ScreenShare && role === 'student') attachScreen(track);
+    });
+    room.on(LK.RoomEvent.TrackUnsubscribed, track => {
+        if (track.kind === 'audio') detachAudio(track);
+        else if (track.source === LK.Track.Source.ScreenShare) detachScreen(track);
+    });
+    // 강사가 브라우저의 '공유 중지'를 눌러도 단추 상태를 맞춘다
+    room.on(LK.RoomEvent.LocalTrackUnpublished, pub => { if (pub.source === LK.Track.Source.ScreenShare && shareOn) { shareState(false); addChat('', '화면 공유를 멈췄습니다.', false, true); } });
     room.on(LK.RoomEvent.DataReceived, (payload, participant, kind, topic) => {
         let m; try { m = receive(payload, participant?.identity || '?'); } catch { return; } if (!m) return;
         const fromTeacher = (() => { try { return JSON.parse(participant?.metadata || '{}').role === 'teacher'; } catch { return false; } })();
@@ -550,6 +626,7 @@ async function connect() {
         setInterval(() => teacherView(true), 5000);        // 늦게 들어온 수강생도 따라오도록 5초마다 현재 화면 알림
         if (engineReady) onEngine();
         micBtn.hidden = false; adminBtn.hidden = false; admin.hidden = false; endBtn.hidden = false;
+        shareBtn.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);   // 휴대폰 등 화면 공유가 안 되는 기기는 숨김
         if (nonce) { attA.hidden = false; attA.href = ajax + '?action=yj_live_attendance&course=' + encodeURIComponent(course) + '&_wpnonce=' + encodeURIComponent(nonce); }
         sendObj('ctl', { t: 'ask' });                     // 강사가 새로고침해도 수강생 상태(듣는 중·손 듦)를 다시 받는다
         renderPeers(); setInterval(renderPeers, 1000);
