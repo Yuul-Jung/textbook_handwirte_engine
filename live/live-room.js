@@ -280,7 +280,7 @@ function setScrollRatio(r) { try { const de = fdoc().documentElement, max = de.s
 
 /* ---------- 강사: 보내기 ---------- */
 let lastSnap = null, lastMap = new Map(), lastOrder = '', lastView = '';
-function parseSnap(s) { const o = JSON.parse(s); return { meta: { schema: o.schema, course: o.course, chapter: o.chapter, revision: o.revision }, boards: o.boards, activeBoard: o.activeBoard, strokes: o.strokes }; }
+function parseSnap(s) { const o = JSON.parse(s); return { meta: { schema: o.schema, course: o.course, chapter: o.chapter, revision: o.revision }, boards: o.boards, activeBoard: o.activeBoard, gaps: Array.isArray(o.gaps) ? o.gaps : [], strokes: o.strokes }; }   // gaps: 부분판서 빈칸(v60)
 function fullState() {
     const E = engine(); const s = E && E.snapshot(); if (!s) return null;
     const p = parseSnap(s);
@@ -293,7 +293,7 @@ function teacherTick() {
     for (const st of p.strokes) { const j = JSON.stringify(st); map.set(st.id, j); if (lastMap.get(st.id) !== j) put.push(st); }
     const del = [...lastMap.keys()].filter(id => !map.has(id));
     const order = p.strokes.map(x => x.id).join(',');
-    const msg = { t: 'diff', path: framePath(), meta: p.meta, boards: p.boards, activeBoard: p.activeBoard, put, del };
+    const msg = { t: 'diff', path: framePath(), meta: p.meta, boards: p.boards, activeBoard: p.activeBoard, gaps: p.gaps, put, del };
     if (order !== lastOrder) msg.order = p.strokes.map(x => x.id);
     lastMap = map; lastOrder = order;
     sendObj('ink', msg);
@@ -336,10 +336,10 @@ function teacherView(force) {
 
 /* ---------- 수강생: 받기 ---------- */
 let follow = true, want = null, ink = null, applyTimer = 0;
-function resetInk(meta, path) { ink = { meta, path, boards: null, activeBoard: null, map: new Map(), order: [] }; }
+function resetInk(meta, path) { ink = { meta, path, boards: null, activeBoard: null, gaps: [], map: new Map(), order: [] }; }
 function onInk(m) {
     if (!ink || ink.path !== m.path || ink.meta.chapter !== m.meta.chapter || m.t === 'sync') resetInk(m.meta, m.path);
-    ink.meta = m.meta; ink.boards = m.boards; ink.activeBoard = m.activeBoard;
+    ink.meta = m.meta; ink.boards = m.boards; ink.activeBoard = m.activeBoard; ink.gaps = Array.isArray(m.gaps) ? m.gaps : [];
     if (m.t === 'sync') { for (const s of m.strokes) ink.map.set(s.id, s); ink.order = m.strokes.map(s => s.id); }
     else {
         for (const id of m.del || []) ink.map.delete(id);
@@ -376,7 +376,7 @@ function applyInk() {
     if (ink.path !== framePath()) return;          // 아직 다른 쪽을 보는 중
     if (E.busy()) { scheduleApply(); return; }
     try {
-        const payload = { ...ink.meta, boards: ink.boards, activeBoard: ink.activeBoard, strokes: ink.order.map(id => ink.map.get(id)).filter(Boolean) };
+        const payload = { ...ink.meta, boards: ink.boards, activeBoard: ink.activeBoard, ...(ink.gaps.length ? { gaps: ink.gaps } : {}), strokes: ink.order.map(id => ink.map.get(id)).filter(Boolean) };
         const key = JSON.stringify(payload);
         if (key === lastApplied && engineApplied === E) return;   // 바뀐 것이 없으면 다시 그리지 않는다
         E.restore(payload); lastApplied = key; engineApplied = E;
