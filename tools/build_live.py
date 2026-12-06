@@ -35,8 +35,8 @@ rules = [
      "            }\n"
      "            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;", 1),
     # 강사가 쓰는 중인 획을 수강생 화면에 미리 그리기 (저장·실행 취소 기록에는 남기지 않음)
-    ("for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso'])",
-     "layer.querySelectorAll('[data-yja-remote]').forEach(n=>n.remove());   // 여러 미리보기 획을 한꺼번에 지운다\n            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso'])", 1),
+    ("for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso','data-yja-ghost'])",
+     "layer.querySelectorAll('[data-yja-remote]').forEach(n=>n.remove());   // 여러 미리보기 획을 한꺼번에 지운다\n            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso','data-yja-ghost'])", 1),
     ("if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}",
      "if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}\n"
      "            for(const rp of (remotePreview||[]))if(!keep.has(rp.id)&&matches(rp,cache)){try{const node=graphic(rp,strokeGeometry(rp,cache));node.setAttribute('data-yja-remote','');layer.append(node);}catch{}}", 1),

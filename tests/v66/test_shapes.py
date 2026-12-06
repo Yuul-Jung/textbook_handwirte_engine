@@ -37,7 +37,7 @@ with sync_playwright() as pw:
     # 1) 칸
     heads = p.evaluate("[...document.querySelectorAll('.yja-sec')].map(s=>[s.dataset.sec,s.dataset.open])")
     check('칸 7개와 처음 펼침 상태', heads == [['color','true'],['width','true'],['shape','true'],['sym','true'],['preset','true'],['color2','false'],['etc','false']], heads)
-    check('회로 기호 단추 15개', p.evaluate("document.querySelectorAll('.yja-sym-group button.yja-sym').length") == 15)
+    check('회로 부품 단추 50개 이상(v67)', p.evaluate("document.querySelectorAll('.yja-sym-group button.yja-sym').length") >= 50)
     p.evaluate("document.querySelector('.yja-sec[data-sec=sym] .yja-sec-head').click()")
     check('칸 머리 누르면 접힘', p.evaluate("document.querySelector('.yja-sec[data-sec=sym]').dataset.open") == 'false')
     p.evaluate("document.querySelector('.yja-sec[data-sec=sym] .yja-sec-head').click()")
@@ -57,11 +57,11 @@ with sync_playwright() as pw:
     x, y, w, h = view('#fsm > h2'); base = (x + 60, y + 90)
     tool('회로 AND'); p.mouse.click(*base); p.wait_for_timeout(150)
     a = last(); check('AND 누르면 놓임', a['tool'] == 'sym' and a['kind'] == 'and', a.get('kind'))
-    ab = p.evaluate(f"T.box({json.dumps(a['id'])})"); check('AND 기본 크기(상자 100×60, 그림 높이 50)', abs(ab[2] - 100) < 6 and abs(ab[3] - 50) < 5, [round(v) for v in ab])
+    ab = p.evaluate(f"T.box({json.dumps(a['id'])})"); check('AND 기본 크기(v67: 84×48)', abs(ab[2] - 84) < 4 and abs(ab[3] - 48) < 4, [round(v) for v in ab])
     check('기호 놓은 뒤에도 같은 기호 도구', p.evaluate("T.btn('회로 AND').getAttribute('aria-pressed')") == 'true')
-    tool('회로 D-FF'); drag([(x + 260, y + 50), (x + 360, y + 260)])
+    tool('회로 D 플립플롭'); drag([(x + 260, y + 50), (x + 330, y + 150)])
     d = last(); db = p.evaluate(f"T.box({json.dumps(d['id'])})")
-    check('D-FF 끌어서 놓기(그림 가로세로 80:90 유지)', d['kind'] == 'dff' and abs(db[2] / db[3] - 80 / 90) < 0.04, [round(v) for v in db])
+    check('D-FF: 끌면 놓을 자리가 따라와 놓은 곳에 놓임(v67)', d['kind'] == 'dff' and abs(db[0] + db[2] / 2 - (x + 330)) <= 12 and abs(db[1] + db[3] / 2 - (y + 150)) <= 12, [round(v) for v in db])
     tool('회로 MUX 2:1'); p.mouse.click(x + 520, y + 120); p.wait_for_timeout(150); m = last()
     p.keyboard.press('Escape'); p.wait_for_timeout(80)
     check('Esc로 기호 도구 해제', p.evaluate("T.btn('회로 MUX 2:1').getAttribute('aria-pressed')") == 'false')
@@ -70,24 +70,24 @@ with sync_playwright() as pw:
     pins = p.evaluate("""(ids)=>ids.map(id=>{const g=document.querySelector('.yja-layer [data-stroke="'+id+'"]').getBoundingClientRect();return [g.left,g.top,g.width,g.height];})""", [a['id'], d['id'], m['id']])
     (al, at, aw, ah), (dl, dt, dw, dh), (ml, mt, mw, mh) = pins
     # 기호 그림 상자(획 굵기 포함)라 핀은 상자 안쪽 근처 → 근처에서 시작·끝내기
-    out_pin = (al + aw - 3, at + ah * 0.5 + 5); d_pin = (dl + 4, dt + dh * 0.25 - 6)
+    out_pin = (al + aw - 3, at + ah * 0.5 + 5); d_pin = (dl + 4, dt + dh / 3 - 6)
     tool('자동 화살표'); drag([out_pin, (out_pin[0] + 40, out_pin[1]), d_pin])
-    e = last(); check('자동 화살표 저장', e['tool'] == 'elbow' and e['route'] == 'hvh', (e['tool'], e.get('route')))
+    e = last(); check('자동 화살표 저장(핀에 붙으면 auto 길)', e['tool'] == 'elbow' and e['route'] == 'auto' and e.get('da') == 'r' and e.get('db') == 'l', (e['tool'], e.get('route'), e.get('da'), e.get('db')))
     ep = p.evaluate(f"""(()=>{{const g=document.querySelector('.yja-layer [data-stroke="{e['id']}"] polyline').getAttribute('points').trim().split(' ').map(q=>q.split(',').map(Number));return g;}})()""")
     check('자동 화살표는 가로·세로선만', all(abs(ep[i][0] - ep[i + 1][0]) < .01 or abs(ep[i][1] - ep[i + 1][1]) < .01 for i in range(len(ep) - 1)), ep)
     lx, ly = p.evaluate('T.layer()')
     # AND 출력 핀 = 상자 오른쪽 끝, 세로 가운데 / D-FF D 핀 = 왼쪽 끝, 위에서 25%
     sa = p.evaluate(f"T.data().strokes.find(s=>s.id==={json.dumps(a['id'])})")
     check('시작이 AND 출력 핀에 붙음(가로 끝·세로 가운데)', abs(ep[0][1] - (ep[0][1])) < 1 and abs((ep[0][0] + lx) - (al + aw)) < 6, (ep[0], al + aw - lx))
-    check('끝이 D-FF D 핀 높이에 붙음', abs((ep[-1][1] + ly) - (dt + dh * 0.25)) < 6, (ep[-1][1] + ly, dt + dh * 0.25))
+    check('끝이 D-FF D 핀 높이에 붙음', abs((ep[-1][1] + ly) - (dt + dh / 3)) < 3, (ep[-1][1] + ly, dt + dh / 3))
     # 배선: MUX 출력 → D-FF 리셋 없음 → MUX 선택 핀(아래)으로 꺾임 ㄱ자
-    tool('배선'); drag([(dl + dw - 3, dt + dh * 0.25), (ml + mw * 0.5, mt + mh - 3)])
-    wv = last(); check('배선: 가로 출발 → 아래 핀은 ㄱ자(hv)', wv['tool'] == 'wire' and wv['route'] == 'hv', (wv['tool'], wv.get('route')))
+    tool('배선'); drag([(dl + dw - 3, dt + dh / 3), (ml + mw * 0.5, mt + mh - 3)])
+    wv = last(); check('배선: 오른쪽 핀 → 아래 핀(auto, ㄱ자)', wv['tool'] == 'wire' and wv['route'] == 'auto' and wv.get('da') == 'r' and wv.get('db') == 'b', (wv['tool'], wv.get('route'), wv.get('da'), wv.get('db')))
 
     # 5) 편집: 기호 옮기기·크기
     tool('편집'); bx = p.evaluate(f"T.box({json.dumps(a['id'])})")
     drag([(bx[0] + bx[2] * 0.45, bx[1] + bx[3] * 0.5), (bx[0] + bx[2] * 0.45 + 30, bx[1] + bx[3] * 0.5 + 40)])
-    nb = p.evaluate(f"T.box({json.dumps(a['id'])})"); check('편집으로 기호 옮김', abs(nb[0] - bx[0] - 30) < 3 and abs(nb[1] - bx[1] - 40) < 3, [round(nb[0] - bx[0]), round(nb[1] - bx[1])])
+    nb = p.evaluate(f"T.box({json.dumps(a['id'])})"); ddx, ddy = nb[0] - bx[0], nb[1] - bx[1]; check('편집으로 기호 옮김(격자 12px 단위)', abs(ddx / 12 - round(ddx / 12)) < .1 and abs(ddy / 12 - round(ddy / 12)) < .1 and abs(ddx - 30) <= 12 and abs(ddy - 40) <= 12, [round(ddx), round(ddy)])
     # 모서리 손잡이로 키우기
     hd = p.evaluate("[...document.querySelectorAll('.yja-layer [data-yja-handle]')].map(c=>{const r=c.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})")
     if hd:

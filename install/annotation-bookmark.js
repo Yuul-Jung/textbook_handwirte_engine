@@ -283,50 +283,144 @@ function loadCore() {
         k=Math.min(max,Math.max(.15,k));
         return points.map(p=>[clamp(pivot[0]+(p[0]-pivot[0])*k),clamp(pivot[1]+(p[1]-pivot[1])*k),p[2]]);
     }
-    // v66: RTL 회로 기호. 기호마다 제 크기(W×H, 기호 좌표)·그림(path)·반전 동그라미·글자·핀(선이 붙는 끝점과 방향)을 가진다.
-    //      판서 항목은 tool:'sym', kind, 두 점(상자 모서리). 상자에 맞춰 늘려 그리고, 선 굵기는 상자 크기와 상관없이 그대로.
-    const G2=[[0,20,'l'],[0,40,'l'],[100,30,'r']],G1=[[0,30,'l'],[100,30,'r']];
-    const SYMBOLS={
-        and:{short:'AND',name:'AND',W:100,H:60,d:'M0 20H20M0 40H20M20 5H50A25 25 0 0 1 50 55H20ZM75 30H100',pins:G2},
-        or:{short:'OR',name:'OR',W:100,H:60,d:'M0 20H20M0 40H20M15 5Q40 5 75 30Q40 55 15 55Q27 30 15 5ZM75 30H100',pins:G2},
-        not:{short:'NOT',name:'NOT',W:100,H:60,d:'M0 30H25M25 10L70 30L25 50ZM78 30H100',bub:[74,30],pins:G1},
-        nand:{short:'NAND',name:'NAND',W:100,H:60,d:'M0 20H20M0 40H20M20 5H50A25 25 0 0 1 50 55H20ZM83 30H100',bub:[79,30],pins:G2},
-        nor:{short:'NOR',name:'NOR',W:100,H:60,d:'M0 20H20M0 40H20M15 5Q40 5 75 30Q40 55 15 55Q27 30 15 5ZM83 30H100',bub:[79,30],pins:G2},
-        xor:{short:'XOR',name:'XOR',W:100,H:60,d:'M0 20H17M0 40H17M12 5Q24 30 12 55M20 5Q45 5 78 30Q45 55 20 55Q32 30 20 5ZM78 30H100',pins:G2},
-        xnor:{short:'XNOR',name:'XNOR',W:100,H:60,d:'M0 20H17M0 40H17M12 5Q24 30 12 55M20 5Q45 5 78 30Q45 55 20 55Q32 30 20 5ZM86 30H100',bub:[82,30],pins:G2},
-        buf:{short:'버퍼',name:'버퍼',W:100,H:60,d:'M0 30H25M25 10L75 30L25 50ZM75 30H100',pins:G1},
-        tbuf:{short:'3상',name:'3상 버퍼',W:100,H:60,d:'M0 30H25M25 10L75 30L25 50ZM75 30H100M50 0V20',pins:[[0,30,'l'],[50,0,'t'],[100,30,'r']]},
-        mux2:{short:'MUX2',name:'MUX 2:1',W:60,H:110,d:'M0 30H15M0 70H15M15 0L45 18V82L15 100ZM45 50H60M30 91V110',txt:[['0',20,35,'start',12],['1',20,75,'start',12]],pins:[[0,30,'l'],[0,70,'l'],[60,50,'r'],[30,110,'b']]},
-        mux4:{short:'MUX4',name:'MUX 4:1',W:60,H:160,d:'M0 27H15M0 59H15M0 91H15M0 123H15M15 0L45 25V125L15 150ZM45 75H60M30 137.5V160',txt:[['0',20,31,'start'],['1',20,63,'start'],['2',20,95,'start'],['3',20,127,'start']],pins:[[0,27,'l'],[0,59,'l'],[0,91,'l'],[0,123,'l'],[60,75,'r'],[30,160,'b']]},
-        add:{short:'가산',name:'가산기',W:60,H:60,d:'M0 30H12M12 30A18 18 0 1 0 48 30A18 18 0 1 0 12 30ZM30 48V60M48 30H60',txt:[['+',30,36,'middle',18]],pins:[[0,30,'l'],[30,60,'b'],[60,30,'r']]},
-        dff:{short:'D-FF',name:'D-FF',W:80,H:100,d:'M0 25H20M0 75H20M20 5H60V95H20ZM20 67L28 75L20 83M60 25H80',txt:[['D',24,30,'start',13],['Q',56,30,'end',13]],pins:[[0,25,'l'],[0,75,'l'],[80,25,'r']]},
-        dffr:{short:'DFF·R',name:'D-FF 리셋',W:80,H:110,d:'M0 25H20M0 75H20M20 5H60V95H20ZM20 67L28 75L20 83M60 25H80M40 95V110',txt:[['D',24,30,'start',13],['Q',56,30,'end',13],['R',40,90,'middle',10]],pins:[[0,25,'l'],[0,75,'l'],[80,25,'r'],[40,110,'b']]},
-        reg:{short:'REG',name:'레지스터',W:80,H:110,d:'M0 40H20M20 5H60V95H20ZM60 40H80M32 95L40 87L48 95M40 95V110M7 45L13 35M67 45L73 35',txt:[['REG',40,62,'middle',13]],pins:[[0,40,'l'],[80,40,'r'],[40,110,'b']]}
-    };
+    // v67: RTL 회로 부품 — KiCad·Logisim 분류(게이트·선택기·연산·기억·포트·FSM). 기호 좌표 10 = 격자 한 칸이고 핀은 모두 격자 위에 있다.
+    //      판서 항목은 tool:'sym', kind, 두 점(회전을 반영한 상자), rot(0~3, 시계 방향 90° 단위), flip(좌우 반전). 상자에 맞춰 그리고 선 굵기는 그대로.
+    const SYM_CATS=[['gate','게이트'],['plex','선택기'],['arith','연산'],['mem','기억'],['io','포트'],['fsm','FSM']];
+    const SYMBOLS={};
+    function defSym(kind,cat,short,name,o){SYMBOLS[kind]={cat,short,name,...o};}
+    // 상자형 부품: 왼쪽·오른쪽·위·아래 핀 이름 목록으로 만든다. CLK는 삼각 표시, 제목은 몸체 위쪽 가운데.
+    function blockSym(o){
+        const l=o.l||[],r=o.r||[],t=o.t||[],b=o.b||[],len=a=>Math.max(0,...a.map(n=>n.length));
+        let bw=Math.max(60,20*(Math.max(t.length,b.length)+1),Math.ceil(((len(l)+len(r))*5.6+16)/20)*20,Math.ceil((o.title.length*7+12)/20)*20);
+        const bh=20*(Math.max(l.length,r.length)+1)+(o.title?0:0),x0=l.length?10:0,y0=t.length?10:0,W=x0+bw+(r.length?10:0),H=y0+bh+(b.length?10:0);
+        let d=`M${x0} ${y0}H${x0+bw}V${y0+bh}H${x0}Z`;const pins=[],txt=[];
+        l.forEach((n,i)=>{const y=y0+20*(i+1);d+=`M0 ${y}H${x0}`;pins.push([0,y,'l']);if(n==='CLK')d+=`M${x0} ${y-6}L${x0+8} ${y}L${x0} ${y+6}`;else txt.push([n,x0+3,y+3.5,'start',9]);});
+        r.forEach((n,i)=>{const y=y0+20*(i+1);d+=`M${x0+bw} ${y}H${W}`;pins.push([W,y,'r']);txt.push([n,x0+bw-3,y+3.5,'end',9]);});
+        t.forEach((n,i)=>{const x=x0+20*(i+1);d+=`M${x} 0V${y0}`;pins.push([x,0,'t']);txt.push([n,x,y0+11,'middle',9]);});
+        b.forEach((n,i)=>{const x=x0+20*(i+1);d+=`M${x} ${y0+bh}V${H}`;pins.push([x,H,'b']);if(n==='CLK')d+=`M${x-6} ${y0+bh}L${x} ${y0+bh-8}L${x+6} ${y0+bh}`;else txt.push([n,x,y0+bh-3,'middle',9]);});
+        txt.push([o.title,x0+bw/2,y0+13,'middle',11]);
+        return {W,H,d,pins,txt};
+    }
+    {
+        const G2=[[0,10,'l'],[0,30,'l'],[70,20,'r']],G1=[[0,20,'l'],[70,20,'r']],G3=[[0,10,'l'],[0,30,'l'],[0,50,'l'],[90,30,'r']];
+        const AND2='M0 10H10M0 30H10M10 0H35A20 20 0 0 1 35 40H10Z',OR2='M0 10H11M0 30H11M7 0Q30 0 55 20Q30 40 7 40Q17 20 7 0Z',XOR2='M0 10H7M0 30H7M3 0Q13 20 3 40M10 0Q33 0 58 20Q33 40 10 40Q20 20 10 0Z';
+        const AND3='M0 10H10M0 30H10M0 50H10M10 0H40A30 30 0 0 1 40 60H10Z',OR3='M0 10H10M0 30H13M0 50H10M7 0Q40 0 70 30Q40 60 7 60Q19 30 7 0Z';
+        defSym('and','gate','AND','AND',{W:70,H:40,d:AND2+'M55 20H70',pins:G2});
+        defSym('or','gate','OR','OR',{W:70,H:40,d:OR2+'M55 20H70',pins:G2});
+        defSym('not','gate','NOT','NOT',{W:70,H:40,d:'M0 20H10M10 4L48 20L10 36ZM56 20H70',bub:[[52,20]],pins:G1});
+        defSym('nand','gate','NAND','NAND',{W:70,H:40,d:AND2+'M63 20H70',bub:[[59,20]],pins:G2});
+        defSym('nor','gate','NOR','NOR',{W:70,H:40,d:OR2+'M63 20H70',bub:[[59,20]],pins:G2});
+        defSym('xor','gate','XOR','XOR',{W:70,H:40,d:XOR2+'M58 20H70',pins:G2});
+        defSym('xnor','gate','XNOR','XNOR',{W:70,H:40,d:XOR2+'M66 20H70',bub:[[62,20]],pins:G2});
+        defSym('buf','gate','버퍼','버퍼',{W:70,H:40,d:'M0 20H10M10 2L55 20L10 38ZM55 20H70',pins:G1});
+        defSym('and3','gate','AND3','3입력 AND',{W:90,H:60,d:AND3+'M70 30H90',pins:G3});
+        defSym('or3','gate','OR3','3입력 OR',{W:90,H:60,d:OR3+'M70 30H90',pins:G3});
+        defSym('nand3','gate','NAND3','3입력 NAND',{W:90,H:60,d:AND3+'M78 30H90',bub:[[74,30]],pins:G3});
+        defSym('nor3','gate','NOR3','3입력 NOR',{W:90,H:60,d:OR3+'M78 30H90',bub:[[74,30]],pins:G3});
+        defSym('tbuf','gate','3상','3상 버퍼',{W:70,H:40,d:'M0 20H10M10 2L55 20L10 38ZM55 20H70M30 0V10',pins:[[0,20,'l'],[30,0,'t'],[70,20,'r']]});
+        defSym('tinv','gate','3상NOT','3상 인버터',{W:70,H:40,d:'M0 20H10M10 4L48 20L10 36ZM56 20H70M30 0V12',bub:[[52,20]],pins:[[0,20,'l'],[30,0,'t'],[70,20,'r']]});
+        const num=(n,x,y0,anchor)=>[...Array(n)].map((_,i)=>[String(i),x,y0+20*i,anchor,9]);
+        defSym('mux2','plex','MUX2','MUX 2:1',{W:40,H:70,d:'M0 20H10M0 40H10M10 0L30 10V50L10 60ZM30 30H40M20 55V70',txt:num(2,13,23.5,'start'),pins:[[0,20,'l'],[0,40,'l'],[40,30,'r'],[20,70,'b']]});
+        defSym('mux4','plex','MUX4','MUX 4:1',{W:40,H:110,d:'M0 20H10M0 40H10M0 60H10M0 80H10M10 0L30 10V90L10 100ZM30 50H40M20 95V110',txt:num(4,13,23.5,'start'),pins:[[0,20,'l'],[0,40,'l'],[0,60,'l'],[0,80,'l'],[40,50,'r'],[20,110,'b']]});
+        defSym('mux8','plex','MUX8','MUX 8:1',{W:40,H:190,d:[...Array(8)].map((_,i)=>`M0 ${20+20*i}H10`).join('')+'M10 0L30 10V170L10 180ZM30 90H40M20 175V190',txt:num(8,13,23.5,'start'),pins:[...[...Array(8)].map((_,i)=>[0,20+20*i,'l']),[40,90,'r'],[20,190,'b']]});
+        defSym('demux2','plex','DEMUX2','DEMUX 1:2',{W:40,H:70,d:'M0 30H10M10 10L30 0V60L10 50ZM30 20H40M30 40H40M20 55V70',txt:num(2,27,23.5,'end'),pins:[[0,30,'l'],[40,20,'r'],[40,40,'r'],[20,70,'b']]});
+        defSym('demux4','plex','DEMUX4','DEMUX 1:4',{W:40,H:110,d:'M0 50H10M10 10L30 0V100L10 90ZM30 20H40M30 40H40M30 60H40M30 80H40M20 95V110',txt:num(4,27,23.5,'end'),pins:[[0,50,'l'],[40,20,'r'],[40,40,'r'],[40,60,'r'],[40,80,'r'],[20,110,'b']]});
+        defSym('dec2','plex','DEC2:4','디코더 2:4',blockSym({l:['A0','A1','EN'],r:['Y0','Y1','Y2','Y3'],title:'DEC'}));
+        defSym('dec3','plex','DEC3:8','디코더 3:8',blockSym({l:['A0','A1','A2','EN'],r:['Y0','Y1','Y2','Y3','Y4','Y5','Y6','Y7'],title:'DEC'}));
+        defSym('enc4','plex','ENC4:2','우선순위 인코더 4:2',blockSym({l:['D0','D1','D2','D3'],r:['Y0','Y1','V'],title:'ENC'}));
+        const circ='M8 20A12 12 0 1 0 32 20A12 12 0 1 0 8 20Z';
+        defSym('add','arith','+','가산기(+)',{W:40,H:40,d:'M0 20H8'+circ+'M20 32V40M32 20H40',txt:[['+',20,25.5,'middle',15]],pins:[[0,20,'l'],[20,40,'b'],[40,20,'r']]});
+        defSym('sub','arith','−','감산기(−)',{W:40,H:40,d:'M0 20H8'+circ+'M20 32V40M32 20H40',txt:[['−',20,25.5,'middle',15]],pins:[[0,20,'l'],[20,40,'b'],[40,20,'r']]});
+        defSym('mul','arith','×','곱셈기(×)',{W:40,H:40,d:'M0 20H8'+circ+'M20 32V40M32 20H40',txt:[['×',20,25,'middle',15]],pins:[[0,20,'l'],[20,40,'b'],[40,20,'r']]});
+        defSym('inc','arith','+1','증가기(+1)',{W:40,H:40,d:'M0 20H8'+circ+'M32 20H40',txt:[['+1',20,24,'middle',11]],pins:[[0,20,'l'],[40,20,'r']]});
+        defSym('ha','arith','HA','반가산기',blockSym({l:['A','B'],r:['S','C'],title:'HA'}));
+        defSym('fa','arith','FA','전가산기',blockSym({l:['A','B','Cin'],r:['S','Cout'],title:'FA'}));
+        defSym('alu','arith','ALU','ALU',{W:60,H:110,d:'M0 20H10M0 80H10M10 0L50 20V80L10 100V60L20 50L10 40ZM50 50H60M30 90V110',txt:[['ALU',33,54,'middle',11],['A',13,23.5,'start',8],['B',13,83.5,'start',8]],pins:[[0,20,'l'],[0,80,'l'],[60,50,'r'],[30,110,'b']]});
+        defSym('cmp','arith','비교','비교기',blockSym({l:['A','B'],r:['A<B','A=B','A>B'],title:'CMP'}));
+        defSym('shl','arith','<<','왼쪽 시프트',blockSym({l:['A','N'],r:['Y'],title:'<<'}));
+        defSym('shr','arith','>>','오른쪽 시프트',blockSym({l:['A','N'],r:['Y'],title:'>>'}));
+        const FF=h=>`M10 0H50V${h}H10Z`,CK=y=>`M10 ${y-6}L18 ${y}L10 ${y+6}`;
+        defSym('dff','mem','D-FF','D 플립플롭',{W:60,H:60,d:'M0 20H10M0 40H10'+FF(60)+CK(40)+'M50 20H60',txt:[['D',13,24,'start',10],['Q',47,24,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[60,20,'r']]});
+        defSym('dffr','mem','DFF·R','D 플립플롭(리셋)',{W:60,H:70,d:'M0 20H10M0 40H10'+FF(60)+CK(40)+'M50 20H60M30 60V70',txt:[['D',13,24,'start',10],['Q',47,24,'end',10],['R',30,57,'middle',8]],pins:[[0,20,'l'],[0,40,'l'],[60,20,'r'],[30,70,'b']]});
+        defSym('dffe','mem','DFF·EN','D 플립플롭(EN·리셋)',{W:60,H:90,d:'M0 20H10M0 40H10M0 60H10'+FF(80)+CK(60)+'M50 20H60M30 80V90',txt:[['D',13,24,'start',10],['EN',13,44,'start',9],['Q',47,24,'end',10],['R',30,77,'middle',8]],pins:[[0,20,'l'],[0,40,'l'],[0,60,'l'],[60,20,'r'],[30,90,'b']]});
+        defSym('tff','mem','T-FF','T 플립플롭',{W:60,H:60,d:'M0 20H10M0 40H10'+FF(60)+CK(40)+'M50 20H60',txt:[['T',13,24,'start',10],['Q',47,24,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[60,20,'r']]});
+        defSym('jkff','mem','JK-FF','JK 플립플롭',{W:60,H:80,d:'M0 20H10M0 40H10M0 60H10'+FF(80)+CK(40)+'M50 20H60M50 60H60',txt:[['J',13,24,'start',10],['K',13,64,'start',10],['Q',47,24,'end',10],['Q̄',47,64,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[0,60,'l'],[60,20,'r'],[60,60,'r']]});
+        defSym('srl','mem','SR래치','SR 래치',{W:60,H:60,d:'M0 20H10M0 40H10'+FF(60)+'M50 20H60M50 40H60',txt:[['S',13,24,'start',10],['R',13,44,'start',10],['Q',47,24,'end',10],['Q̄',47,44,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[60,20,'r'],[60,40,'r']]});
+        defSym('dlat','mem','D래치','D 래치',{W:60,H:60,d:'M0 20H10M0 40H10'+FF(60)+'M50 20H60',txt:[['D',13,24,'start',10],['EN',13,44,'start',9],['Q',47,24,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[60,20,'r']]});
+        defSym('reg','mem','REG','레지스터',blockSym({l:['D','EN'],r:['Q'],b:['CLK','RST'],title:'REG'}));
+        defSym('cnt','mem','카운터','카운터',blockSym({l:['EN','LD','D'],r:['Q','TC'],b:['CLK','RST'],title:'CNT'}));
+        defSym('shreg','mem','시프트','시프트 레지스터',blockSym({l:['SI','EN'],r:['Q','SO'],b:['CLK','RST'],title:'SHIFT'}));
+        defSym('ram','mem','RAM','RAM',blockSym({l:['ADDR','DIN','WE'],r:['DOUT'],b:['CLK'],title:'RAM'}));
+        defSym('rom','mem','ROM','ROM',blockSym({l:['ADDR'],r:['DATA'],title:'ROM'}));
+        defSym('rf','mem','RF','레지스터 파일',blockSym({l:['RA1','RA2','WA','WD','WE'],r:['RD1','RD2'],b:['CLK'],title:'RF'}));
+        defSym('fifo','mem','FIFO','FIFO',blockSym({l:['DIN','WR','RD'],r:['DOUT','FULL','EMPTY'],b:['CLK','RST'],title:'FIFO'}));
+        defSym('in','io','입력','입력 포트',{W:40,H:20,d:'M0 0H30L40 10L30 20H0Z',pins:[[40,10,'r']]});
+        defSym('out','io','출력','출력 포트',{W:40,H:20,d:'M0 10L10 0H40V20H10Z',pins:[[0,10,'l']]});
+        defSym('io','io','양방향','양방향 포트',{W:40,H:20,d:'M0 10L10 0H30L40 10L30 20H10Z',pins:[[0,10,'l']]});
+        defSym('clk','io','클럭','클럭',{W:40,H:20,d:'M0 0H30V20H0ZM5 15V5H12V15H19V5H26M30 10H40',pins:[[40,10,'r']]});
+        defSym('vcc','io','1','1 (전원)',{W:20,H:30,d:'M2 12H18M10 12V30',txt:[['1',10,9,'middle',11]],pins:[[10,30,'b']]});
+        defSym('gnd','io','0','0 (접지)',{W:20,H:30,d:'M10 0V14M1 14H19M5 19H15M8 24H12',pins:[[10,0,'t']]});
+        defSym('split','io','분기','버스 분기',{W:30,H:80,d:'M10 10H30M10 30H30M10 50H30M10 70H30',thick:'M0 40H10M10 10V70',txt:num(4,27,8,'end'),pins:[[0,40,'l'],[30,10,'r'],[30,30,'r'],[30,50,'r'],[30,70,'r']]});
+        defSym('merge','io','합치기','버스 합치기',{W:30,H:80,d:'M0 10H20M0 30H20M0 50H20M0 70H20',thick:'M20 40H30M20 10V70',txt:num(4,3,8,'start'),pins:[[0,10,'l'],[0,30,'l'],[0,50,'l'],[0,70,'l'],[30,40,'r']]});
+        defSym('state','fsm','상태','상태',{W:60,H:60,d:'M0 30A30 30 0 1 0 60 30A30 30 0 1 0 0 30Z',pins:[[0,30,'l'],[60,30,'r'],[30,0,'t'],[30,60,'b']]});
+        defSym('start','fsm','시작','시작 상태',{W:60,H:60,d:'M0 30A30 30 0 1 0 60 30A30 30 0 1 0 0 30ZM5 30A25 25 0 1 0 55 30A25 25 0 1 0 5 30Z',pins:[[0,30,'l'],[60,30,'r'],[30,0,'t'],[30,60,'b']]});
+    }
     const validKind=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(SYMBOLS,k);
-    // 상자(px) 안의 핀 위치 [{x,y,dir}]
-    function symPins(kind,box){const S=SYMBOLS[kind];if(!S)return [];const sx=(box.r-box.l)/S.W,sy=(box.b-box.t)/S.H;return S.pins.map(([x,y,dir])=>({x:box.l+x*sx,y:box.t+y*sy,dir}));}
-    // 기호 그림(<g>): 상자에 맞춰 늘리되 선 굵기는 그대로(vector-effect). 아이콘은 글자를 빼고 그린다.
-    function symbolArt(kind,box,color,width,icon=false){
+    // 회전·반전: 기호 좌표(x,y) → 상자 좌표. [a,b,c,d,e,f]: X=a·x+c·y+e, Y=b·x+d·y+f (SVG matrix와 같음)
+    function symMatrix(S,box,rot=0,flip=false){
+        const odd=rot%2===1,sx=(box.r-box.l)/(odd?S.H:S.W)||1,sy=(box.b-box.t)/(odd?S.W:S.H)||1;
+        const m=rot===1?[0,1,-1,0,S.H,0]:rot===2?[-1,0,0,-1,S.W,S.H]:rot===3?[0,-1,1,0,0,S.W]:[1,0,0,1,0,0];
+        const fa=flip?-1:1,fe=flip?S.W:0;
+        return [m[0]*fa*sx,m[1]*fa*sy,m[2]*sx,m[3]*sy,box.l+(m[0]*fe+m[4])*sx,box.t+(m[1]*fe+m[5])*sy];
+    }
+    const mapPt=(M,x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
+    const DIRS={l:[-1,0],r:[1,0],t:[0,-1],b:[0,1]};
+    // 상자(px) 안의 핀 위치·방향 [{x,y,dir}]
+    function symPins(kind,box,rot=0,flip=false){const S=SYMBOLS[kind];if(!S)return [];const M=symMatrix(S,box,rot,flip);
+        return S.pins.map(([x,y,dir])=>{const [X,Y]=mapPt(M,x,y),v=DIRS[dir],dx=M[0]*v[0]+M[2]*v[1],dy=M[1]*v[0]+M[3]*v[1];
+            return {x:X,y:Y,dir:Math.abs(dx)>=Math.abs(dy)?(dx<0?'l':'r'):(dy<0?'t':'b')};});}
+    // 기호 그림(<g>): 상자에 맞춰 늘리되 선 굵기는 그대로(vector-effect). 글자는 회전해도 바로 서게 따로 놓는다. 아이콘은 큰 글자만.
+    function symbolArt(kind,box,color,width,icon=false,rot=0,flip=false){
         const S=SYMBOLS[kind],g=svg('g');if(!S)return g;
-        const sx=(box.r-box.l)/S.W||1,sy=(box.b-box.t)/S.H||1;
-        const inner=svg('g',{transform:`translate(${box.l} ${box.t}) scale(${sx} ${sy})`});
+        const M=symMatrix(S,box,rot,flip),inner=svg('g',{transform:`matrix(${M.map(v=>+v.toFixed(4)).join(' ')})`});
         const line={stroke:color,fill:'none','stroke-width':width,'vector-effect':'non-scaling-stroke','stroke-linecap':'round','stroke-linejoin':'round'};
         inner.append(svg('path',{d:S.d,...line}));
-        if(S.bub)inner.append(svg('circle',{cx:S.bub[0],cy:S.bub[1],r:4,...line}));
-        if(!icon)for(const [t,x,y,anchor,size] of S.txt||[]){const e=svg('text',{x,y,fill:color,stroke:'none','font-family':'system-ui,sans-serif','font-size':size||11,'font-weight':600,'text-anchor':anchor||'middle'});e.textContent=t;inner.append(e);}
-        g.append(inner);return g;
+        if(S.thick)inner.append(svg('path',{d:S.thick,...line,'stroke-width':width*2.2}));
+        for(const [cx,cy] of S.bub||[])inner.append(svg('circle',{cx,cy,r:4,...line}));
+        g.append(inner);
+        const sc=Math.sqrt(Math.abs(M[0]*M[3]-M[1]*M[2]))||1;
+        for(const [t,x,y,anchor,size] of S.txt||[]){
+            if(icon&&(size||11)<11)continue;
+            const [X,Y]=mapPt(M,x,y),horiz=Math.abs(M[0])>=Math.abs(M[1]),a=!horiz||anchor==='middle'?'middle':(M[0]>0)===(anchor!=='end')?'start':'end';
+            const e=svg('text',{x:+X.toFixed(2),y:+Y.toFixed(2),fill:color,stroke:'none','font-family':'system-ui,sans-serif','font-size':+((size||11)*sc).toFixed(2),'font-weight':600,'text-anchor':a});e.textContent=t;g.append(e);
+        }
+        return g;
     }
-    // v66: 자동 화살표·배선: 두 끝점만 저장하고 가로·세로선으로만 꺾어 잇는다(대각선 없음).
-    //      route: hvh(가로→세로→가로) · vhv(세로→가로→세로) · hv(ㄱ) · vh(ㄴ). 옮기거나 크기를 바꿔도 같은 꺾임 규칙으로 다시 그린다.
-    const ROUTES=['hvh','vhv','hv','vh'];
-    function routePoints(a,b,route){
-        let pts;
+    // 자동 화살표·배선: 두 끝점만 저장하고 가로·세로선으로만 꺾어 잇는다(대각선 없음).
+    //      route: hvh(가로→세로→가로) · vhv(세로→가로→세로) · hv(ㄱ) · vh(ㄴ). m: 가운데 선 자리(0~1, 기본 0.5).
+    //      옮기거나 크기를 바꾸거나 연결된 부품이 움직여도 같은 꺾임 규칙으로 다시 그린다.
+    const ROUTES=['auto','hvh','vhv','hv','vh'],PIN_DIRS=['l','r','t','b'],STUB=16;
+    // 반환: 꺾인 점 목록. pts.adj = 가운데 선을 옮길 수 있으면 {axis:'x'|'y', lo, hi, seg:[p,q]}
+    function routePoints(a,b,route,m=.5,da,db){
+        if(!Number.isFinite(m))m=.5;let pts,adj=null;
+        const tidy=list=>{const out=list.filter((p,i)=>i===0||Math.abs(p[0]-list[i-1][0])+Math.abs(p[1]-list[i-1][1])>.01);out.adj=adj;return out;};
+        if(route==='auto'){
+            // v67: 핀에서 STUB만큼 핀 방향으로 나가고(들어오고), 그 사이를 가로·세로로 잇는다. 대상이 뒤쪽이면 위·아래(왼쪽·오른쪽)로 돌아간다.
+            const D=d=>DIRS[d]||[0,0],A=da?[a[0]+D(da)[0]*STUB,a[1]+D(da)[1]*STUB]:a,B=db?[b[0]+D(db)[0]*STUB,b[1]+D(db)[1]*STUB]:b;
+            const H=d=>d==='l'||d==='r',wide=Math.abs(B[0]-A[0])>=Math.abs(B[1]-A[1]);
+            let ha=da?H(da):null,hb=db?H(db):null;if(ha===null&&hb===null)ha=hb=wide;else if(ha===null)ha=hb;else if(hb===null)hb=ha;
+            let mid;
+            if(ha===hb){const i=ha?0:1,j=1-i,fw=(!da||D(da)[i]*(B[i]-A[i])>=0)&&(!db||D(db)[i]*(A[i]-B[i])>=0);
+                if(fw){const v=A[i]+(B[i]-A[i])*m,p=[0,0],q=[0,0];p[i]=v;p[j]=A[j];q[i]=v;q[j]=B[j];mid=[p,q];adj={axis:i?'y':'x',lo:A[i],hi:B[i],seg:[p,q]};}
+                else{const far=Math.abs(B[j]-A[j])>=2*STUB,v=far?A[j]+(B[j]-A[j])*m:Math.max(A[j],B[j])+4*STUB,p=[0,0],q=[0,0];p[j]=v;p[i]=A[i];q[j]=v;q[i]=B[i];mid=[p,q];if(far)adj={axis:j?'y':'x',lo:A[j],hi:B[j],seg:[p,q]};}}
+            else if(ha)mid=[[B[0],A[1]]];else mid=[[A[0],B[1]]];
+            return tidy([a,A,...mid,B,b]);
+        }
         if(route==='hv')pts=[a,[b[0],a[1]],b];
         else if(route==='vh')pts=[a,[a[0],b[1]],b];
-        else if(route==='vhv'){const m=(a[1]+b[1])/2;pts=[a,[a[0],m],[b[0],m],b];}
-        else {const m=(a[0]+b[0])/2;pts=[a,[m,a[1]],[m,b[1]],b];}
-        return pts.filter((p,i)=>i===0||Math.abs(p[0]-pts[i-1][0])+Math.abs(p[1]-pts[i-1][1])>.01);
+        else if(route==='vhv'){const y=a[1]+(b[1]-a[1])*m;pts=[a,[a[0],y],[b[0],y],b];adj={axis:'y',lo:a[1],hi:b[1],seg:[pts[1],pts[2]]};}
+        else {const x=a[0]+(b[0]-a[0])*m;pts=[a,[x,a[1]],[x,b[1]],b];adj={axis:'x',lo:a[0],hi:b[0],seg:[pts[1],pts[2]]};}
+        return tidy(pts);
     }
     // 끝점이 붙은 핀의 방향(없으면 끈 방향)으로 꺾임 규칙을 고른다. a·b는 px.
     function chooseRoute(a,b,da,db){
@@ -341,7 +435,7 @@ function loadCore() {
         if(tool==='rect'||tool==='text'||tool==='image'||tool==='sym')return [a,[b[0],a[1]],b,[a[0],b[1]],a];
         if(tool==='diamond'){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;return [[mx,a[1]],[b[0],my],[mx,b[1]],[a[0],my],[mx,a[1]]];}
         if(tool==='arrow2')return [...arrowHead(b,a,width),a,b,...arrowHead(a,b,width)];
-        if(tool==='elbow'||tool==='wire'){const r=routePoints(a,b,pts.route);return tool==='elbow'?[...r,...arrowHead(r.at(-2)||a,b,width)]:r;}
+        if(tool==='elbow'||tool==='wire'){const r=routePoints(a,b,pts.route,pts.m,pts.da,pts.db);return tool==='elbow'?[...r,...arrowHead(r.at(-2)||a,b,width)]:r;}
         if(tool==='circle')return Array.from({length:65},(_,i)=>[(a[0]+b[0])/2+(b[0]-a[0])/2*Math.cos(i*Math.PI/32),(a[1]+b[1])/2+(b[1]-a[1])/2*Math.sin(i*Math.PI/32)]);
         if(tool==='arrow')return [a,b,...arrowHead(a,b,width)];
         return pts;
@@ -575,7 +669,7 @@ function loadCore() {
         ui.addEventListener('click',e=>{const b=e.target.closest?.('button');if(e.detail>0&&b)b.blur();});
         const buttons = new Map();
         // v66: 회로 기호 단추·고른 기호, 접는 칸 머리의 현재 색·굵기 표시
-        const symButtons=new Map();let symKind='and',secColorDot=null,secWidthText=null;
+        const symButtons=new Map();let symKind='and',secColorDot=null,secWidthText=null,gridU=12,symRot=0,symFlip=false,ghost=null,junctionMask=new Map();
         const group = () => { const g = el('div', 'yja-group'); ui.append(g); return g; };
         // v44: original, consistent 24-unit outline glyphs; tool names and handlers unchanged.
         const macIcons={menu:'M5 6h14M5 12h14M5 18h14',select:'M5 3l14 10-7 1-3 7z',pen:'M4 20l1-5L17 3l4 4L9 19z M14 6l4 4',highlight:'M4 15l10-10 5 5-10 10z M4 20h6M14 20h6',eraser:'M3 14l9-9a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3l-7 7H9z M8 9l8 8M13 20h8',text:'M5 7V4h14v3M12 4v16M8 20h8',line:'M5 19 19 5',rect:'M5 5h14v14H5z',circle:'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16',arrow:'M5 19 19 5M10 5h9v9',undo:'M8 5 3 10l5 5M3 10h10a5 5 0 0 1 0 10',redo:'M16 5l5 5-5 5M21 10H11a5 5 0 0 0 0 10',eye:'M3 12s3-6 9-6 9 6 9 6-3 6-9 6-9-6-9-6z M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',laser:'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 1 0 0-6',edit:'M8 4H4v4M16 4h4v4M20 16v4h-4M4 16v4h4M12 9v6M9 12h6',lasso:'M7 17C2 15 3 6 10 5s12 3 10 8-7 5-11 3c-2 0-2 5 0 5s3-2 3-4',autoShape:'M4 17l5-6 4 3 6-9M15 5h4v4',axisSnap:'M5 4v15h15M10 14h5V9',pageScope:'M6 4h12v16H6zM9 8h6M9 12h6M9 16h6',input:'M4 4h9v16H4zM8.5 7v3M16 15l4-9 2 1-4 9-2 2z',board:'M4 4h16v13H4zM8 21l4-4 4 4',output:'M7 8V4h10v4M7 16H4V9h16v7h-3M7 13h10v7H7z',deleteSelection:'M5 6h14M9 6V4h6v2M7 6l1 14h8l1-14M10 10v6M14 10v6',more:'M5 12h1M11.5 12h1M18 12h1'};
@@ -648,15 +742,36 @@ function loadCore() {
         button(shapeGroup,'diamond','마름모',()=>shapeTool('diamond')).title='마름모(순서도 판단) 그리기 · 다시 누르면 해제';
         button(shapeGroup,'elbow','자동 화살표',()=>shapeTool('elbow')).title='자동 화살표: 끌면 가로·세로로만 꺾여 이어짐. 회로 기호의 핀이나 도형 변 가운데 가까이에서 시작·끝내면 그 자리에 붙음 · 다시 누르면 해제';
         button(shapeGroup,'wire','배선',()=>shapeTool('wire')).title='배선(화살표 없는 꺾은 선): 회로 기호 핀끼리 이을 때 · 다시 누르면 해제';
-        // 회로 기호: 누른 뒤 교재를 누르면 그 자리에 놓이고, 끌면 끈 크기로 놓인다(가로세로 비율 유지). 다시 누르거나 Esc로 해제.
-        //           놓은 기호는 '편집'으로 옮기고 모서리로 크기를 바꾼다. 색·굵기는 펜 설정을 따른다.
-        const symGroup=el('div','yja-group yja-sym-group');
+        // v67: 회로 칸 — 위에 배선·회전·반전·크기, 그 아래 분류(게이트·선택기·연산·기억·포트·FSM)와 부품.
+        //      부품을 고르면 교재 위에 미리보기가 따라다니고, 누르면 격자에 맞춰 놓인다(끌면 놓을 자리를 옮김). 놓는 중 R 회전, X 반전.
+        //      놓은 부품은 회로 도구 상태에서도 몸체를 끌어 바로 옮길 수 있고(연결된 배선이 따라옴), 누르기만 하면 골라서 편집(회전·반전·복제·삭제).
+        const symGroup=el('div','yja-sym-wrap');
         {const dummy=el('button');dummy.type='button';dummy.hidden=true;dummy.setAttribute('aria-label','회로 기호');dummy.append(el('small','','회로 기호'));buttons.set('sym',dummy);}   // 상태 표시용(화면에는 넣지 않음)
-        for(const [k,S] of Object.entries(SYMBOLS)){
-            const b=el('button','yja-sym');b.type='button';b.title=S.name+' 놓기 · 누르면 그 자리에, 끌면 끈 크기로 · 다시 누르면 해제';b.setAttribute('aria-label','회로 '+S.name);
-            const ic=svg('svg',{viewBox:`-4 -4 ${S.W+8} ${S.H+8}`,'aria-hidden':'true',preserveAspectRatio:'xMidYMid meet'});ic.append(symbolArt(k,{l:0,t:0,r:S.W,b:S.H},'currentColor',1.4,true));
-            b.append(ic,el('small','',S.short||S.name));b.addEventListener('click',()=>{if(tool==='sym'&&symKind===k){setTool(lastInk);return;}symKind=k;setTool('sym');});symGroup.append(b);symButtons.set(k,b);
+        const symTools=el('div','yja-group yja-sym-tools');symGroup.append(symTools);
+        symTools.append(buttons.get('wire'));
+        icons.rotate='M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7';icons.mirror='M12 3v18M9 6 3 12l6 6zM15 6l6 6-6 6z';
+        button(symTools,'rotate','회전 R',()=>rotateAction()).title='회전 (R): 고른 부품, 또는 다음에 놓을 부품을 시계 방향 90°';
+        button(symTools,'mirror','반전 X',()=>mirrorAction()).title='좌우 반전 (X): 고른 부품, 또는 다음에 놓을 부품';
+        const GRID_KEY='yja-circuit-grid:v2',GRID_SIZES=[[8,'작게'],[12,'보통'],[16,'크게']];   // 판서노트 모눈 24px의 1/3·1/2
+        try{const v=Number(localStorage.getItem(GRID_KEY));if(GRID_SIZES.some(([n])=>n===v))gridU=v;}catch{}
+        const symSizes=el('div','yja-sym-sizes');symSizes.title='새로 놓는 부품 크기와 격자 간격';symGroup.append(symSizes);
+        symSizes.append(el('span','yja-size-label','크기'));
+        const sizeBtns=GRID_SIZES.map(([n,name])=>{const b=el('button','',name);b.type='button';b.setAttribute('aria-label','회로 크기 '+name);b.addEventListener('click',()=>{gridU=n;try{localStorage.setItem(GRID_KEY,String(n));}catch{}syncSym();drawGhost();});symSizes.append(b);return [n,b];});
+        const symCats=el('div','yja-sym-cats');symGroup.append(symCats);
+        const CAT_KEY='yja-circuit-cat';let symCat='gate';try{const v=localStorage.getItem(CAT_KEY);if(SYM_CATS.some(c=>c[0]===v))symCat=v;}catch{}
+        const catGrids=new Map(),catButtons=new Map();
+        for(const [c,label] of SYM_CATS){
+            const cb=el('button','yja-sym-cat',label);cb.type='button';cb.setAttribute('aria-label','회로 분류 '+label);
+            cb.addEventListener('click',()=>{symCat=c;try{localStorage.setItem(CAT_KEY,c);}catch{}syncSym();});symCats.append(cb);catButtons.set(c,cb);
+            const grid=el('div','yja-group yja-sym-group');grid.dataset.cat=c;symGroup.append(grid);catGrids.set(c,grid);
         }
+        for(const [k,S] of Object.entries(SYMBOLS)){
+            const b=el('button','yja-sym');b.type='button';b.title=S.name+' · 누르면 미리보기가 따라다니고, 교재를 누르면 놓임 · 다시 누르면 해제';b.setAttribute('aria-label','회로 '+S.name);
+            const ic=svg('svg',{viewBox:`-4 -4 ${S.W+8} ${S.H+8}`,'aria-hidden':'true',preserveAspectRatio:'xMidYMid meet'});ic.append(symbolArt(k,{l:0,t:0,r:S.W,b:S.H},'currentColor',1.3,true));
+            b.append(ic,el('small','',S.short));b.addEventListener('click',()=>{if(tool==='sym'&&symKind===k){setTool(lastInk);return;}symKind=k;setTool('sym');});catGrids.get(S.cat).append(b);symButtons.set(k,b);
+        }
+        function syncSym(){for(const [c,b] of catButtons)b.setAttribute('aria-pressed',String(c===symCat));for(const [c,gr] of catGrids)gr.hidden=c!==symCat;for(const [n,b] of sizeBtns)b.setAttribute('aria-pressed',String(n===gridU));}
+        syncSym();
         const pg=group();pg.classList.add('yja-sep');pg.classList.add('yja-presets');
         const presetButtons=[];
         for(let i=0;i<4;i++){
@@ -767,7 +882,7 @@ const b=el('button','',String(n));b.type='button';b.setAttribute('aria-label','�
             // (추가) 명시적 초기화에서만 손상된 설정을 대체한다.
             try{presetRaw=store.getItem(presetStorageKey);presetBlocked=false;presetWarning='';persistPresets();}catch{presetBlocked=true;presetWarning='프리셋 저장 불가 · 임시 사용';}
             ({color,width}=styleFor(presetKey(tool)||lastInk));refresh();});
-        const help=el('div','yja-help','1~4 즐겨찾기 · P 펜 · H 형광펜 · E 지우개 · V 편집 · A 올가미 · R 읽기 · L 포인터 · G 자동 도형 · I 직선 · B 사각형 · J 화살표 · O 타원 · W 자동 화살표 · Space 일시 탐색 · Esc 취소/도형 해제/읽기');more.append(help);
+        const help=el('div','yja-help','1~4 즐겨찾기 · P 펜 · H 형광펜 · E 지우개 · V 편집 · A 올가미 · R 읽기 · L 포인터 · G 자동 도형 · I 직선 · B 사각형 · J 화살표 · O 타원 · W 자동 화살표 · 회로: R 회전 · X 반전 · Ctrl+D 복제 · Delete 삭제 · Space 일시 탐색 · Esc 취소/도형 해제/읽기');more.append(help);
         const shortcuts={p:'pen',r:'select',e:'eraser',h:'highlight',l:'laser',v:'edit',a:'lasso',t:'text'};
         const shapeShortcuts={g:'auto',i:'line',b:'rect',j:'arrow',o:'circle',w:'elbow'};
         for(const [k,t] of [...Object.entries(shortcuts),...Object.entries(shapeShortcuts)]){const b=buttons.get(t==='auto'?'autoShape':t);b.setAttribute('aria-keyshortcuts',k.toUpperCase());b.title+=' · '+k.toUpperCase()+' 키';}
@@ -944,7 +1059,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         const secColor=section('color','색',true);secColorDot=el('i','yja-sec-dot');secColor.head.append(secColorDot);secColor.body.append(sw);
         const secWidth=section('width','굵기',true);secWidthText=el('b','yja-sec-val');secWidth.head.append(secWidthText);secWidth.body.append(widths,erasers);
         const secShape=section('shape','도형',true);const shapeGrid=el('div','yja-group yja-shape-grid');
-        for(const id of ['line','arrow','arrow2','rect','circle','diamond','elbow','wire','autoShape'])shapeGrid.append(buttons.get(id));
+        for(const id of ['line','arrow','arrow2','rect','circle','diamond','elbow','autoShape'])shapeGrid.append(buttons.get(id));   // v67: 배선은 회로 칸으로
         secShape.body.append(shapeGrid);
         const secSym=section('sym','회로',true);secSym.body.append(symGroup);
         const secPreset=section('preset','빠른 펜',true);secPreset.body.append(pg);
@@ -960,8 +1075,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function refreshRecovery(){recovery.hidden=!saveFailed;retry.disabled=storageBlocked;rawBackup.hidden=corruptRaw===null;recoveryText.textContent=storageBlocked?(corruptRaw!==null?'오류 원본 백업 · 정상 JSON 불러오기 가능':'저장 충돌/읽기 오류 · 백업 후 새로고침'):'저장 실패 · 재시도 또는 백업';}
         function payload() { return { schema: SCHEMA, course, chapter, revision, strokes, boards, activeBoard, ...(gaps.length?{gaps}:{}) }; }
         function validate(o) { if (!o || o.schema !== SCHEMA || o.course !== course || o.chapter !== chapter || o.revision !== revision || !Array.isArray(o.strokes) || o.strokes.length > LIMIT)
-            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)),gapData=validateGaps(o.gaps),gapIds=new Set(gapData.map(g=>g.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):isGapId(s.anchor)?gapIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || (s.tool==='image'&&!validImageSrc(s.src)) || (s.tool==='sym'&&!validKind(s.kind)) || (WIRES.includes(s.tool)&&!ROUTES.includes(s.route)) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 20 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
-            throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), ...(s.tool==='image'?{src:s.src}:{}), ...(s.tool==='sym'?{kind:s.kind}:{}), ...(WIRES.includes(s.tool)?{route:s.route}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
+            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)),gapData=validateGaps(o.gaps),gapIds=new Set(gapData.map(g=>g.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):isGapId(s.anchor)?gapIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || (s.tool==='image'&&!validImageSrc(s.src)) || (s.tool==='sym'&&(!validKind(s.kind)||(s.rot!==undefined&&![0,1,2,3].includes(s.rot))||(s.flip!==undefined&&typeof s.flip!=='boolean'))) || (WIRES.includes(s.tool)&&(!ROUTES.includes(s.route)||(s.m!==undefined&&!(Number.isFinite(s.m)&&s.m>=0&&s.m<=1))||(s.da!==undefined&&!PIN_DIRS.includes(s.da))||(s.db!==undefined&&!PIN_DIRS.includes(s.db)))) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 20 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
+            throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), ...(s.tool==='image'?{src:s.src}:{}), ...(s.tool==='sym'?{kind:s.kind,...(s.rot?{rot:s.rot}:{}),...(s.flip?{flip:true}:{})}:{}), ...(WIRES.includes(s.tool)?{route:s.route,...(s.m!==undefined&&s.m!==.5?{m:s.m}:{}),...(s.da?{da:s.da}:{}),...(s.db?{db:s.db}:{})}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
                 throw Error('잘못된 좌표'); return p.slice(); }) }; }); return {...pageData,gaps:gapData,strokes:validated}; }
         // v12: retain the exact loaded value; never silently replace a changed or corrupt record.
         let storedRaw = null, corruptRaw = null, inherited = 0;
@@ -1323,7 +1438,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             // v60: 빈칸 아래 교재 판서는 빈칸 높이만큼 내려 그린다(글상자·그림은 모양 그대로 통째로).
             if(gapEls.size&&mapped(s.anchor)){if(s.tool==='text'||s.tool==='image'||s.tool==='sym'){const t=Math.min(...pts.map(p=>p[1])),d=toAct(t)-t;if(d)pts=pts.map(p=>[p[0],p[1]+d,p[2]]);}else pts=pts.map(p=>[p[0],toAct(p[1]),p[2]]);}
             if(xyOffset[0]||xyOffset[1])pts=pts.map(p=>[p[0]+xyOffset[0],p[1]+xyOffset[1],p[2]]);
-            if(s.route)pts.route=s.route;   // v66: 꺾은 선의 꺾임 규칙을 윤곽(맞히기·올가미)에 넘긴다
+            if(s.route){pts.route=s.route;pts.m=s.m;pts.da=s.da;pts.db=s.db;}   // v66·v67: 꺾은 선의 꺾임 규칙·가운데 선 자리를 윤곽(맞히기·올가미)에 넘긴다
             return s.tool==='pen'&&s.smooth?smoothPoints(pts):pts; }
         function graphic(s, bounds) {
             const pts = xy(s, bounds), a = pts[0], b = pts.at(-1), g = svg('g', { 'data-stroke': s.id, 'stroke': s.color, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'fill': 'none' });
@@ -1337,7 +1452,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 const box=pixelBounds(pts),lines=s.text.split('\n'),size=Math.max(1,(box.b-box.t)/lines.length/1.25);
                 lines.forEach((line,i)=>{const t=svg('text',{x:box.l,y:box.t+size*(1+i*1.25),fill:s.color,stroke:'none','font-family':'system-ui,sans-serif','font-size':size,'xml:space':'preserve'});t.textContent=line;const measured=measureText(line,size);if(measured>box.r-box.l&&box.r>box.l){t.setAttribute('textLength',box.r-box.l);t.setAttribute('lengthAdjust','spacingAndGlyphs');}g.append(t);});
             }
-            else if(s.tool==='sym'){g.append(symbolArt(s.kind,pixelBounds(pts),s.color,w));}
+            else if(s.tool==='sym'){g.append(symbolArt(s.kind,pixelBounds(pts),s.color,w,false,s.rot||0,!!s.flip));}
             else if (s.tool === 'pen') {
                 g.append(svg('path',{d:inkPath(pts,w),fill:s.color,stroke:'none','fill-rule':'nonzero'}));
             }
@@ -1353,7 +1468,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 else if (s.tool === 'circle')
                     g.append(svg('ellipse', { cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, rx: Math.abs(a[0] - b[0]) / 2, ry: Math.abs(a[1] - b[1]) / 2 }));
                 else if (s.tool === 'diamond'){const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;g.append(svg('polygon',{points:[[mx,a[1]],[b[0],my],[mx,b[1]],[a[0],my]].map(p=>p.join(',')).join(' ')}));}
-                else if (s.tool === 'elbow' || s.tool === 'wire'){const r=routePoints(a,b,s.route);g.append(svg('polyline',{points:r.map(p=>p[0]+','+p[1]).join(' ')}));if(s.tool==='elbow')g.append(svg('polyline',{points:arrowHead(r.at(-2)||a,b,w).map(p=>p[0]+','+p[1]).join(' ')}));}
+                else if (s.tool === 'elbow' || s.tool === 'wire'){const r=routePoints(a,b,s.route,s.m,s.da,s.db);g.append(svg('polyline',{points:r.map(p=>p[0]+','+p[1]).join(' ')}));if(s.tool==='elbow')g.append(svg('polyline',{points:arrowHead(r.at(-2)||a,b,w).map(p=>p[0]+','+p[1]).join(' ')}));
+                    const jm=junctionMask.get(s.id)||0;for(const [bit,p] of [[1,r[0]],[2,r.at(-1)]])if(jm&bit)g.append(svg('circle',{cx:p[0],cy:p[1],r:Math.max(3,w*1.4),fill:s.color,stroke:'none'}));}   // v67: 연결점
                 else {
                     g.append(svg('line', { x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
                     if (s.tool === 'arrow2') g.append(svg('polyline',{points:arrowHead(b,a,w).map(p=>p[0]+','+p[1]).join(' ')}));
@@ -1595,16 +1711,19 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const b=selectionBox(items),g=svg('g',{'data-yja-selection':'','data-count':items.length,'pointer-events':'none'});
             g.append(svg('rect',{x:b.l,y:b.t,width:b.r-b.l,height:b.b-b.t,fill:'none',stroke:'#1764d2','stroke-width':1.5,'stroke-dasharray':'5 3'}));
             if(b.resizable)handles(b).forEach(([x,y],i)=>g.append(svg('circle',{cx:x,cy:y,r:6,fill:'#fff',stroke:'#1764d2','stroke-width':2,'data-yja-handle':i})));
+            if(items.length===1&&WIRES.includes(items[0].tool)&&!live?.transform){const mh=midHandle(live?.mid?.next||items[0]);if(mh)g.append(svg('rect',{x:mh[0]-5,y:mh[1]-5,width:10,height:10,rx:2,fill:'#fff',stroke:'#c2620e','stroke-width':2,'data-yja-mid':''}));}   // v67: 가운데 선 손잡이
             layer.append(g);showNoteActions(items);
         }
-        function editDown(e,anchor){
+        function editDown(e,anchor,force=null){
             const r=layer.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
             // v25: visible ink is editable regardless of the current drawing scope.
             // Groups remain within one coordinate anchor; cross-anchor shift starts a new group.
             const cache=new Map(),old=selectedItems(),hit=()=>strokes.slice().reverse().find(s=>matches(s,cache)&&strokeHit(s.tool,xy(s,strokeGeometry(s,cache)),s.width,x,y));
             if(e.shiftKey){const s=hit();if(s){if(old.some(item=>item.anchor!==s.anchor)||old.length!==selected.size)selected.clear();if(selected.has(s.id))selected.delete(s.id);else selected.add(s.id);finish(false);return;}startMarquee(e,anchor,true);return;}
-            let items=[],corner=-1;
-            if(old.length){const b=selectionBox(old);if(b.resizable)corner=handles(b).findIndex(([hx,hy])=>Math.hypot(x-hx,y-hy)<=12);
+            // v67: 배선 하나를 골랐을 때 가운데 손잡이를 끌면 가운데 선 자리를 옮긴다
+            if(!force&&old.length===1&&WIRES.includes(old[0].tool)){const mh=midHandle(old[0]);if(mh&&Math.hypot(x-mh[0],y-mh[1])<=12){live.mid={item:old[0]};return;}}
+            let items=force?[force]:[],corner=-1;
+            if(!force&&old.length){const b=selectionBox(old);if(b.resizable)corner=handles(b).findIndex(([hx,hy])=>Math.hypot(x-hx,y-hy)<=12);
                 if(corner>=0||(x>=b.l&&x<=b.r&&y>=b.t&&y<=b.b))items=old;}
             if(!items.length){const s=hit();if(s)items=[s];}
             selected=new Set(items.map(s=>s.id));
@@ -1613,15 +1732,17 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             // Work in the current coordinate frame; rebind moved page ink only on commit.
             const base=items.map(s=>{if(s.anchor!==PAGE_ANCHOR&&!isBoardId(s.anchor))return s;/* v55: 판서노트도 지금 크기 기준으로 다시 표현 */const old=strokeGeometry(s,cache);return {...s,layout:layoutOf(s.anchor),points:s.points.map(p=>[clamp((old.x+p[0]*old.w-g.x)/g.w),clamp((old.y+p[1]*old.h-g.y)/g.h),p[2]])};});
             let pivot=null;if(corner>=0){const b=pointBounds(base.flatMap(s=>s.points));pivot=[[b.r,b.b],[b.l,b.b],[b.l,b.t],[b.r,b.t]][corner];}
-            live.transform={original:items,base,next:base,start,pivot};drawSelection();refresh();
+            live.transform={original:items,base,next:base,start,pivot,...(pivot?{}:circuitDrag(items,base,g))};drawSelection();refresh();
         }
         function editMove(e){
+            if(live.mid){midMove(e);return;}
             const t=live.transform;if(!t)return;const cache=new Map();
             if(!t.original.every(s=>matches(s,cache))){finish(false);return;}
             const r=rectOf(t.original[0].anchor),q=[(e.clientX-r.left)/r.width,((mapped(t.original[0].anchor)?vClientY(e.clientY):e.clientY)-r.top)/r.height];
             let k=1;
             if(t.pivot){const a=[(t.start[0]-t.pivot[0])*r.width,(t.start[1]-t.pivot[1])*r.height],v=[(q[0]-t.pivot[0])*r.width,(q[1]-t.pivot[1])*r.height];const den=a[0]**2+a[1]**2;k=den?(a[0]*v[0]+a[1]*v[1])/den:1;}
-            t.next=transformGroup(t.base,q[0]-t.start[0],q[1]-t.start[1],t.pivot,k);schedule();
+            let dx=q[0]-t.start[0],dy=q[1]-t.start[1];if(t.snap&&!t.pivot)[dx,dy]=snapDelta(t,dx,dy,r);   // v67: 부품은 격자에 맞춰 옮김
+            t.next=transformGroup(t.base,dx,dy,t.pivot,k);if(t.attach?.length)t.wireNext=rubber(t,geometry(t.original[0].anchor));schedule();
         }
         function lassoPoint(e){const r=rectOf(live.anchor),g=geometry(live.anchor),m=mapped(live.anchor),y=g.y+clamp(((m?vClientY(e.clientY):e.clientY)-r.top)/r.height)*r.height;return [g.x+clamp((e.clientX-r.left)/r.width)*r.width,m&&gapEls.size?toAct(y):y];}
         function drawLasso(){layer.querySelector('[data-yja-lasso]')?.remove();if(!live?.lasso)return;layer.append(svg('polygon',{'data-yja-lasso':'',points:live.lasso.map(p=>p.join(',')).join(' '),fill:'#1764d2','fill-opacity':'.09',stroke:'#1764d2','stroke-width':1.5,'stroke-dasharray':'5 3','pointer-events':'none'}));}
@@ -1640,11 +1761,11 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function deleteSelection(){finish(false);if(!['edit','lasso'].includes(tool)||!visible||navHeld)return;const items=selectedItems();if(!items.length)return;const ids=new Set(items.map(s=>s.id));selected.clear();commit(strokes.filter(s=>!ids.has(s.id)));}
         function render() {
             syncPageLayer();updateGaps();const gk=gapKey();
-            const cache=new Map(),shown=[],keep=new Set(),previews=new Map((live?.transform?.next||[]).map(s=>[s.id,s]));layoutHidden=0;
+            const cache=new Map(),shown=[],keep=new Set(),previews=new Map([...(live?.transform?.next||[]),...(live?.transform?.wireNext||[]),...(live?.mid?.next?[live.mid.next]:[])].map(s=>[s.id,s]));computeJunctions(cache);layoutHidden=0;
             // Remove only ephemeral overlays; committed SVG nodes survive ordinary edits.
-            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso'])layer.querySelector('['+attr+']')?.remove();
+            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso','data-yja-ghost'])layer.querySelector('['+attr+']')?.remove();
             for(const s of strokes){if(!matches(s,cache)){if(!(isBoardId(s.anchor)&&(board.hidden||s.anchor!==activeBoard))&&!isGapId(s.anchor))layoutHidden++;continue;}
-                const item=previews.get(s.id)||s,g=strokeGeometry(item,cache)||geometry(item.anchor),k=JSON.stringify([g.x,g.y,g.w,g.h,mapped(item.anchor)?gk:'']);let entry=nodeCache.get(s.id);
+                const item=previews.get(s.id)||s,g=strokeGeometry(item,cache)||geometry(item.anchor),k=JSON.stringify([g.x,g.y,g.w,g.h,mapped(item.anchor)?gk:'',junctionMask.get(s.id)||0]);let entry=nodeCache.get(s.id);
                 if(!entry||entry.item!==item||entry.k!==k){const node=graphic(item,g);if(entry)entry.node.remove();entry={item,k,node};nodeCache.set(s.id,entry);}
                 const vis=live?.ids.has(s.id)||textDraft?.id===s.id?'hidden':'';if(entry.node.style.visibility!==vis)entry.node.style.visibility=vis;shown.push(entry.node);keep.add(s.id);
             }
@@ -1654,7 +1775,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 for(let i=0;i<shown.length;i++){const at=layer.children[i];if(at!==shown[i])layer.insertBefore(shown[i],at||null);}
             }
             if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}
-            drawLaser();drawSelection();drawLasso();refresh();
+            drawLaser();drawSelection();drawLasso();drawGhost();refresh();
         }
         let raf = 0;
         function schedule() { if (!raf)
@@ -1688,12 +1809,14 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function closeText(cancel=false){return !textDraft||textDraft.close(cancel);}
         function showNoteActions(items){
             noteActions?.remove();noteActions=null;
-            if(textDraft||!visible||navHeld||live?.transform||tool!=='edit'||items.length!==1||items[0].tool!=='text')return;
+            const circuit=items.length>0&&items.every(s=>s.tool==='sym'||WIRES.includes(s.tool));
+            if(textDraft||!visible||navHeld||live?.transform||live?.mid||tool!=='edit'||!(circuit||(items.length===1&&items[0].tool==='text')))return;
             const item=items[0],box=selectionBox(items),r=layer.getBoundingClientRect();
             if(box.b+r.top<0||box.t+r.top>innerHeight)return;
             const bar=el('div','yja-note-actions');bar.setAttribute('role','group');bar.setAttribute('aria-label','선택 주석 조작');
             const action=(name,fn)=>{const b=el('button','',name);b.type='button';b.addEventListener('click',fn);bar.append(b);};
-            action('수정',()=>openText(null,item.anchor,item));action('삭제',()=>deleteSelection());
+            if(circuit){if(items.some(s=>s.tool==='sym')){action('⟳ 회전',()=>rotateAction());action('⇋ 반전',()=>mirrorAction());}if(items.length===1&&WIRES.includes(item.tool))action('꺾임 바꾸기',()=>cycleRoute());action('⧉ 복제',()=>duplicateSel());action('삭제',()=>deleteSelection());}   // v67
+            else {action('수정',()=>openText(null,item.anchor,item));action('삭제',()=>deleteSelection());}
             document.body.append(bar);noteActions=bar;const w=bar.offsetWidth,h=bar.offsetHeight;
             bar.style.left=Math.max(4,Math.min(innerWidth-w-4,r.left+box.l))+'px';bar.style.top=Math.max(4,Math.min(innerHeight-h-4,r.top+box.t-h-6<4?r.top+box.b+6:r.top+box.t-h-6))+'px';
         }
@@ -1797,24 +1920,133 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const file=item?.getAsFile();if(!file)return;
             e.preventDefault();e.stopPropagation();pasteImage(file).catch(err=>{console.warn('YJA paste',err);status('그림을 넣지 못했습니다: '+(err?.message||err),true);});
         },true);
-        // v66: 회로 기호 상자(가로세로 비율 유지)와 자동 화살표 끝점 붙이기
-        function symBox(anchor,st,p,kind){const S=SYMBOLS[kind],g=geometry(anchor),dx=(p[0]-st[0])*g.w,dy=(p[1]-st[1])*g.h,k=Math.max(Math.abs(dx)/S.W,Math.abs(dy)/S.H,.2);
-            return [st,[clamp(st[0]+(dx<0?-1:1)*S.W*k/g.w),clamp(st[1]+(dy<0?-1:1)*S.H*k/g.h),p[2]]];}
-        function symDefault(anchor,c,kind){const S=SYMBOLS[kind],g=geometry(anchor),w=Math.min(1,S.W/g.w),h=Math.min(1,S.H/g.h);   // 기본 크기 = 기호 좌표 그대로(AND 100×60px)
-            const x=Math.max(0,Math.min(1-w,c[0]-w/2)),y=Math.max(0,Math.min(1-h,c[1]-h/2));return [[x,y,1],[x+w,y+h,1]];}
-        const SNAP_PX=16,snapTools=['sym','rect','circle','diamond'];
-        function snapTargets(t,pts){
-            const box=pixelBounds(pts);if(t.tool==='sym')return symPins(t.kind,box);
-            const mx=(box.l+box.r)/2,my=(box.t+box.b)/2;return [{x:box.l,y:my,dir:'l'},{x:box.r,y:my,dir:'r'},{x:mx,y:box.t,dir:'t'},{x:mx,y:box.b,dir:'b'}];
+        // v67: 회로 편집 — 격자 맞춤, 부품 미리보기, 부품 끌어 옮기기(연결된 배선이 따라옴), 회전·반전·복제, 배선 끝 붙이기, 연결점
+        // 정규화 좌표 p를 격자(gridU px, 그 판서 기준의 왼쪽 위에서)에 맞춘다
+        // 격자 기준점(px): 판서노트는 모눈 무늬의 왼쪽 위, 그 밖은 판서 기준의 왼쪽 위
+        function gridOrigin(anchor){if(!isBoardId(anchor))return [0,0];const gr=board.querySelector('.yja-board-grid'),b=board.getBoundingClientRect();if(!gr)return [0,0];const r=gr.getBoundingClientRect(),cs=getComputedStyle(gr);return [r.left+(parseFloat(cs.borderLeftWidth)||0)-b.left,r.top+(parseFloat(cs.borderTopWidth)||0)-b.top];}
+        const snapPx=(v,o)=>Math.round((v-o)/gridU)*gridU+o;
+        function snapNorm(anchor,p,g=geometry(anchor)){const [ox,oy]=gridOrigin(anchor);return [clamp(snapPx(p[0]*g.w,ox)/g.w),clamp(snapPx(p[1]*g.h,oy)/g.h),p[2]];}
+        // 부품 상자: 가운데를 c(정규화)에 두고 왼쪽 위를 격자에 맞춘다(크기 = 기호 좌표 × gridU/10)
+        function symPlace(anchor,c,kind,rot=symRot){
+            const S=SYMBOLS[kind],g=geometry(anchor),s=gridU/10,odd=rot%2===1,w=(odd?S.H:S.W)*s,h=(odd?S.W:S.H)*s;
+            const [ox,oy]=gridOrigin(anchor);let x=snapPx(c[0]*g.w-w/2,ox),y=snapPx(c[1]*g.h-h/2,oy);
+            x=Math.max(0,Math.min(g.w-w,x));y=Math.max(0,Math.min(g.h-h,y));
+            return [[x/g.w,y/g.h,1],[Math.min(1,(x+w)/g.w),Math.min(1,(y+h)/g.h),1]];
         }
+        // 화면(층) 좌표의 부품 상자
+        const symBoxPx=(s,cache)=>pixelBounds(xy(s,strokeGeometry(s,cache)||geometry(s.anchor)));
+        // 누른 곳의 부품(위에 그린 것부터). nearPinFree: 배선 도구에서는 핀 가까이(배선 시작)는 부품으로 보지 않는다.
+        function partAt(e,nearPinFree=false){
+            const r=layer.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,cache=new Map();
+            return strokes.slice().reverse().find(s=>{if(s.tool!=='sym'||!matches(s,cache))return false;const box=symBoxPx(s,cache);
+                if(x<box.l-2||x>box.r+2||y<box.t-2||y>box.b+2)return false;
+                if(nearPinFree&&symPins(s.kind,box,s.rot||0,!!s.flip).some(q=>Math.hypot(q.x-x,q.y-y)<=12))return false;return true;});
+        }
+        // 붙을 자리: 부품 핀, 도형 변 가운데, 다른 배선 끝
+        const SNAP_PX=16,snapTools=['sym','rect','circle','diamond','elbow','wire'];
+        function snapTargets(t,pts){
+            if(t.tool==='sym')return symPins(t.kind,pixelBounds(pts),t.rot||0,!!t.flip);
+            if(WIRES.includes(t.tool)){const r=routePoints(pts[0],pts.at(-1),t.route,t.m,t.da,t.db);return [{x:r[0][0],y:r[0][1],dir:null},{x:r.at(-1)[0],y:r.at(-1)[1],dir:null}];}
+            const box=pixelBounds(pts),mx=(box.l+box.r)/2,my=(box.t+box.b)/2;return [{x:box.l,y:my,dir:'l'},{x:box.r,y:my,dir:'r'},{x:mx,y:box.t,dir:'t'},{x:mx,y:box.b,dir:'b'}];
+        }
+        // 배선 끝: 가까운 핀·끝점(16px) → 다른 배선의 선 위(8px) → 격자
         function wireSnap(s,p){
             const g=geometry(s.anchor),m=mapped(s.anchor)&&gapEls.size>0,X=g.x+p[0]*g.w,Yv=g.y+p[1]*g.h,Y=m?toAct(Yv):Yv;
-            const cache=new Map();let best=null,bd=SNAP_PX;
-            for(const t of strokes){if(t.anchor!==s.anchor||!snapTools.includes(t.tool)||!matches(t,cache))continue;
+            const cache=new Map(),back=q=>[clamp((q[0]-g.x)/g.w),clamp(((m?toVirt(q[1]):q[1])-g.y)/g.h),p[2]];let best=null,bd=SNAP_PX;
+            for(const t of strokes){if(t.anchor!==s.anchor||t.id===s.id||!snapTools.includes(t.tool)||!matches(t,cache))continue;
                 for(const q of snapTargets(t,xy(t,strokeGeometry(t,cache)))){const d=Math.hypot(q.x-X,q.y-Y);if(d<bd){bd=d;best=q;}}}
-            if(!best)return {p,dir:null};
-            const vy=m?toVirt(best.y):best.y;
-            return {p:[clamp((best.x-g.x)/g.w),clamp((vy-g.y)/g.h),p[2]],dir:best.dir};
+            if(best)return {p:back([best.x,best.y]),dir:best.dir};
+            let seg=null;bd=8;
+            for(const t of strokes){if(t.anchor!==s.anchor||t.id===s.id||!WIRES.includes(t.tool)||!matches(t,cache))continue;const pts=xy(t,strokeGeometry(t,cache)),r=routePoints(pts[0],pts.at(-1),t.route,t.m,t.da,t.db);
+                for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i],h=Math.abs(a[1]-b[1])<.01,q=h?[Math.max(Math.min(a[0],b[0]),Math.min(Math.max(a[0],b[0]),X)),a[1]]:[a[0],Math.max(Math.min(a[1],b[1]),Math.min(Math.max(a[1],b[1]),Y))],d=Math.hypot(q[0]-X,q[1]-Y);if(d<bd){bd=d;seg=q;}}}
+            if(seg)return {p:back(seg),dir:null};
+            return {p:snapNorm(s.anchor,p,g),dir:null};
+        }
+        // 부품 미리보기(놓기 전): 펜·마우스를 따라다니며 놓일 자리를 보여 준다
+        function drawGhost(){
+            layer.querySelector('[data-yja-ghost]')?.remove();
+            if(!ghost||tool!=='sym'||live||!visible||navHeld||!SYMBOLS[symKind])return;
+            if(!(ghost.anchor===PAGE_ANCHOR||anchors.has(ghost.anchor)))return;
+            const tmp={id:'ghost',anchor:ghost.anchor,tool:'sym',kind:symKind,rot:symRot,flip:symFlip,color,width,layout:layoutOf(ghost.anchor),points:symPlace(ghost.anchor,ghost.p,symKind)};
+            const node=graphic(tmp,geometry(ghost.anchor));node.setAttribute('data-yja-ghost','');node.setAttribute('opacity','.45');node.setAttribute('pointer-events','none');layer.append(node);
+        }
+        function ghostMove(e){
+            if(tool!=='sym'||live||!visible||navHeld||e.pointerType==='touch'||e.target?.closest?.('.yja-ui,.yja-board-nav,.yja-note-actions,.yja-gap-bar')){if(ghost){ghost=null;drawGhost();}return;}
+            const a=anchorAt(e);if(!a){if(ghost){ghost=null;drawGhost();}return;}
+            const r=rectOf(a);if(!r.width||!r.height)return;
+            ghost={anchor:a,p:[clamp((e.clientX-r.left)/r.width),clamp(((mapped(a)?vClientY(e.clientY):e.clientY)-r.top)/r.height),1]};drawGhost();
+        }
+        // 편집 틀(지금 판서 기준)로 옮긴 사본: 전체 판서·판서노트 판서는 지금 크기 기준으로 다시 표현한다(editDown과 같은 방법)
+        function inFrame(s,g,cache){if(s.anchor!==PAGE_ANCHOR&&!isBoardId(s.anchor))return s;const old=strokeGeometry(s,cache)||g;return {...s,layout:layoutOf(s.anchor),points:s.points.map(p=>[clamp((old.x+p[0]*old.w-g.x)/g.w),clamp((old.y+p[1]*old.h-g.y)/g.h),p[2]])};}
+        const boxN=(s,g)=>{const b=pointBounds(s.points);return {l:b.l*g.w,t:b.t*g.h,r:b.r*g.w,b:b.b*g.h};};
+        const pinsN=(s,g)=>symPins(s.kind,boxN(s,g),s.rot||0,!!s.flip);
+        // 움직이는 부품의 핀에 끝이 붙은 배선 찾기(같은 판서 기준, 함께 움직이지 않는 배선)
+        function findAttach(parts,g,cache,skip){
+            const wires=[],attach=[];
+            strokes.forEach(w=>{if(!WIRES.includes(w.tool)||w.anchor!==parts[0]?.anchor||skip.has(w.id)||!matches(w,cache))return;const fw=inFrame(w,g,cache);let hit=false;
+                [0,1].forEach(end=>{const p=fw.points[end],px=[p[0]*g.w,p[1]*g.h];parts.forEach((s,pi)=>{if(s.tool!=='sym')return;pinsN(s,g).forEach((q,qi)=>{if(Math.hypot(q.x-px[0],q.y-px[1])<2.5){attach.push({w:wires.length,end,part:pi,pin:qi});hit=true;}});});});
+                if(hit)wires.push(fw);});
+            return {wires,attach};
+        }
+        // 부품이 바뀐 뒤(옮김·회전·반전) 붙어 있던 배선 끝을 새 핀 자리로
+        function followPins(wires,attach,parts,g){
+            const out=wires.map(w=>({...w,points:w.points.map(p=>p.slice())}));
+            for(const a of attach){const q=pinsN(parts[a.part],g)[a.pin];if(!q)continue;const w=out[a.w];w.points[a.end]=[clamp((q.x)/g.w),clamp((q.y)/g.h),1];if(w.route==='auto')w[a.end?'db':'da']=q.dir;}
+            return out;
+        }
+        // editDown이 부르는 준비: 부품이 있으면 격자에 맞춰 옮기고, 붙은 배선이 따라오게 한다
+        function circuitDrag(items,base,g){
+            if(!items.some(s=>s.tool==='sym'))return {};
+            const cache=new Map(),{wires,attach}=findAttach(base,g,cache,new Set(items.map(s=>s.id)));
+            const ref=base.find(s=>s.tool==='sym');return {snap:true,ref:pointBounds(ref.points),wireBase:wires,attach};
+        }
+        // 옮기는 양을 격자에 맞춘다(기준 부품의 왼쪽 위가 격자 위에 오게)
+        function snapDelta(t,dx,dy,g){const [ox,oy]=gridOrigin(t.original[0].anchor),L=(t.ref.l+dx)*g.width,T=(t.ref.t+dy)*g.height;return [snapPx(L,ox)/g.width-t.ref.l,snapPx(T,oy)/g.height-t.ref.t];}
+        function rubber(t,g){return followPins(t.wireBase,t.attach,t.next,g);}
+        // 고른 부품을 바꾸고(회전·반전) 붙은 배선도 함께 고쳐 한 번에 적용
+        function changeParts(fn){
+            finish(false);const items=selectedItems();if(!items.length||!items.some(s=>s.tool==='sym'))return false;
+            const anchor=items[0].anchor;if(items.some(s=>s.anchor!==anchor))return false;
+            const g=geometry(anchor),cache=new Map(),base=items.map(s=>inFrame(s,g,cache));
+            const {wires,attach}=findAttach(base,g,cache,new Set(items.map(s=>s.id)));
+            const next=base.map(s=>s.tool==='sym'?fn(s,g):s),moved=followPins(wires,attach,next,g);
+            const byId=new Map([...next,...moved].map(s=>[s.id,bindPageStroke(s,cache)]));commit(strokes.map(s=>byId.get(s.id)||s));return true;
+        }
+        // 회전: 상자 가운데를 축으로 90°, 왼쪽 위는 격자에
+        function rotatePart(s,g){const b=boxN(s,g),cx=(b.l+b.r)/2,cy=(b.t+b.b)/2,w=b.b-b.t,h=b.r-b.l,[ox,oy]=gridOrigin(s.anchor);let x=snapPx(cx-w/2,ox),y=snapPx(cy-h/2,oy);x=Math.max(0,Math.min(g.w-w,x));y=Math.max(0,Math.min(g.h-h,y));
+            return {...s,rot:((s.rot||0)+1)%4,points:[[x/g.w,y/g.h,1],[Math.min(1,(x+w)/g.w),Math.min(1,(y+h)/g.h),1]]};}
+        // 반전: 좌우(부품 기준). 90°·270° 회전 상태에서는 화면 기준 상하가 된다.
+        const mirrorPart=s=>({...s,flip:!s.flip});
+        function rotateAction(){if(['edit','lasso'].includes(tool)&&changeParts(rotatePart))return;symRot=(symRot+1)%4;status('다음에 놓을 부품: '+symRot*90+'° 회전');drawGhost();}
+        function mirrorAction(){if(['edit','lasso'].includes(tool)&&changeParts(mirrorPart))return;symFlip=!symFlip;status('다음에 놓을 부품: '+(symFlip?'좌우 반전':'반전 없음'));drawGhost();}
+        // 복제(Ctrl+D): 격자 두 칸 오른쪽 아래에 같은 것을 만들고 그것을 고른다
+        function duplicateSel(){
+            finish(false);const items=selectedItems();if(!items.length)return;const anchor=items[0].anchor;if(items.some(s=>s.anchor!==anchor))return;
+            if(strokes.length+items.length>LIMIT){status('판서 한도 도달',true);return;}
+            const g=geometry(anchor),cache=new Map(),base=items.map(s=>inFrame(s,g,cache)),moved=transformGroup(base,2*gridU/g.w,2*gridU/g.h);
+            const copies=moved.map(s=>bindPageStroke({...s,id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random()},cache));
+            if(tool!=='edit')setTool('edit');selected=new Set(copies.map(s=>s.id));commit([...strokes,...copies]);
+        }
+        // 배선 꺾임 바꾸기: ㄹ(가로 먼저) → ㄹ(세로 먼저) → ㄱ → ㄴ
+        function cycleRoute(){finish(false);const items=selectedItems();if(items.length!==1||!WIRES.includes(items[0].tool))return;const s=items[0],order=s.da||s.db?ROUTES:ROUTES.slice(1),i=order.indexOf(s.route);
+            commit(strokes.map(x=>x.id===s.id?{...s,route:order[(i+1)%order.length],m:.5}:x));}
+        // 배선 하나를 골랐을 때 가운데 선 손잡이(화면 좌표)
+        function midHandle(s){const pts=xy(s,strokeGeometry(s)||geometry(s.anchor)),r=routePoints(pts[0],pts.at(-1),s.route,s.m,s.da,s.db);if(!r.adj)return null;const [p,q]=r.adj.seg;return [(p[0]+q[0])/2,(p[1]+q[1])/2];}
+        function midMove(e){const s=live.mid.item,pts=xy(s,strokeGeometry(s)||geometry(s.anchor)),r=routePoints(pts[0],pts.at(-1),s.route,s.m,s.da,s.db),L=layer.getBoundingClientRect();if(!r.adj)return;
+            const v=r.adj.axis==='x'?e.clientX-L.left:e.clientY-L.top,span=r.adj.hi-r.adj.lo;if(Math.abs(span)<2)return;
+            live.mid.next={...s,m:Math.round(Math.max(.02,Math.min(.98,(v-r.adj.lo)/span))*1000)/1000};schedule();}
+        // 연결점: 배선 끝이 다른 배선의 중간에 닿거나, 배선 끝 셋 이상이 한 점에서 만나면 점을 찍는다(KiCad 연결점 규칙)
+        function computeJunctions(cache){
+            const ws=[];for(const s of strokes)if(WIRES.includes(s.tool)&&matches(s,cache)){const p=xy(s,strokeGeometry(s,cache));ws.push({s,r:routePoints(p[0],p.at(-1),s.route,s.m,s.da,s.db)});}
+            const next=new Map(),near=(p,q)=>Math.abs(p[0]-q[0])<1.5&&Math.abs(p[1]-q[1])<1.5;
+            if(ws.length>1)for(const w of ws){let mask=0;
+                [w.r[0],w.r.at(-1)].forEach((e,i)=>{let ends=0,mid=false;
+                    for(const o of ws){if(o===w||o.s.anchor!==w.s.anchor)continue;
+                        if(near(e,o.r[0])||near(e,o.r.at(-1))){ends++;continue;}
+                        for(let k=1;k<o.r.length&&!mid;k++)if(segmentDistance(e[0],e[1],o.r[k-1],o.r[k])<1.5)mid=true;}
+                    if(mid||ends>=2)mask|=1<<i;});
+                if(mask)next.set(w.s.id,mask);}
+            junctionMask=next;
         }
         function down(e) {
             if(inkLoading&&canDraw(e.pointerType,e.button,inputMode,barrelErase)&&tool!=='select'){status('나스 판서 불러오는 중…');return;}
@@ -1834,12 +2066,15 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const activeTool=(e.pointerType==='pen'&&(e.button===5||(e.buttons&32)||(barrelErase&&(e.button===2||e.button===1||(e.buttons&6)))))||(e.pointerType==='mouse'&&barrelErase&&e.button===2)?'eraser':tool;
             if(activeTool==='eraser')showRing(e,true);
             live={pointer:e.pointerId,pointerType:e.pointerType,ids:new Set(),activeTool,anchor,last:null,captureLost};
+            // v67: 회로 도구(부품 놓기·배선·자동 화살표)에서 부품 몸체를 누르면 그 부품을 끌어 옮긴다(붙은 배선이 따라옴). 누르기만 하면 그 부품을 골라 편집으로.
+            if(['sym','elbow','wire'].includes(activeTool)&&e.button===0){const part=partAt(e,activeTool!=='sym');if(part){live.activeTool='edit';live.partClick=part.id;ghost=null;drawGhost();editDown(e,part.anchor,part);return;}}
             if(activeTool==='eraser'){recordInput(e,samplePressure(e.pointerType,e.pressure,pressure,mouseMock));erase(e);return;}
             if(activeTool==='laser'){setLaser(e,anchor);return;}
             if(activeTool==='edit'){editDown(e,anchor);return;}
             if(activeTool==='lasso'){live.lasso=[lassoPoint(e)];live.layout=layoutOf(anchor);live.add=addSelection||e.shiftKey;drawLasso();return;}
             const p=localPoint(e,anchor);live.last=p;live.highlightMode=activeTool==='highlight'?highlightShape:'free';live.start=p;
-            live.s={id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),anchor,tool:activeTool,color,width,...(styleFor(presetKey(activeTool)||lastInk).opacity===undefined?{}:{opacity:styleFor(presetKey(activeTool)||lastInk).opacity}),smooth:activeTool==='pen'&&smooth,layout:layoutOf(anchor),points:['pen','highlight'].includes(activeTool)?[p]:[p,p],...(activeTool==='sym'?{kind:symKind}:{}),...(WIRES.includes(activeTool)?{route:'hvh'}:{})};
+            live.s={id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),anchor,tool:activeTool,color,width,...(styleFor(presetKey(activeTool)||lastInk).opacity===undefined?{}:{opacity:styleFor(presetKey(activeTool)||lastInk).opacity}),smooth:activeTool==='pen'&&smooth,layout:layoutOf(anchor),points:['pen','highlight'].includes(activeTool)?[p]:[p,p],...(activeTool==='sym'?{kind:symKind,...(symRot?{rot:symRot}:{}),...(symFlip?{flip:true}:{})}:{}),...(WIRES.includes(activeTool)?{route:'hvh'}:{})};
+            if(activeTool==='sym'){live.s.points=symPlace(anchor,p,symKind);ghost=null;drawGhost();}
             if(WIRES.includes(activeTool)){const sn=wireSnap(live.s,p);live.s.points=[sn.p,sn.p];live.start=sn.p;live.startDir=sn.dir;}
             scheduleLive();
         }
@@ -1859,8 +2094,11 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                     s.points=highlightShapePoints({tool:live.highlightMode,points:['line','arrow'].includes(live.highlightMode)&&axisSnap?snapAxis(ends,g.w,g.h):ends},g.w,g.h,s.width);
                 }else if(['pen','highlight'].includes(s.tool)){
                     const last=s.points.at(-1);if(s.points.length<POINT_LIMIT&&(Math.abs(p[0]-last[0])+Math.abs(p[1]-last[1])>1e-7||(!ending&&s.tool==='pen'&&Math.abs(p[2]-last[2])>.01)))s.points.push(p);
-                }else if(s.tool==='sym'){s.points=symBox(s.anchor,live.start,p,s.kind);}
-                else if(WIRES.includes(s.tool)){const sn=wireSnap(s,p),g=geometry(s.anchor);s.points=[live.start,sn.p];s.route=chooseRoute([live.start[0]*g.w,live.start[1]*g.h],[sn.p[0]*g.w,sn.p[1]*g.h],live.startDir,sn.dir);}
+                }else if(s.tool==='sym'){s.points=symPlace(s.anchor,p,s.kind,s.rot||0);}   // v67: 끄는 동안 놓을 자리가 따라옴
+                else if(WIRES.includes(s.tool)){const sn=wireSnap(s,p),g=geometry(s.anchor);s.points=[live.start,sn.p];
+                    // v67: 핀(방향 있는 끝)에 붙으면 핀 방향으로 한 칸 나가서 꺾는 auto 길, 아니면 예전처럼 ㄹ·ㄱ자
+                    if(live.startDir||sn.dir){s.route='auto';if(live.startDir)s.da=live.startDir;else delete s.da;if(sn.dir)s.db=sn.dir;else delete s.db;}
+                    else {delete s.da;delete s.db;s.route=chooseRoute([live.start[0]*g.w,live.start[1]*g.h],[sn.p[0]*g.w,sn.p[1]*g.h],null,null);}}
                 else {s.points[1]=p;if(axisSnap&&['line','arrow','arrow2'].includes(s.tool)){const g=geometry(s.anchor);s.points=snapAxis(s.points,g.w,g.h);}}
                 live.last=p;
             }updateDiag();scheduleLive();
@@ -1869,7 +2107,9 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             return; const l = live; live = null; if(l.activeTool==='eraser'&&tool!=='eraser')showRing(null,false); if (layer.hasPointerCapture(l.pointer))
             layer.releasePointerCapture(l.pointer); if(l.activeTool==='laser'){if(accept)laserTimer=setTimeout(clearLaser,650);else clearLaser();return;} if (accept) {
             if(l.lasso){completeLasso(l);render();return;}
-            if(l.transform){const cache=new Map(),{original,base,next}=l.transform;if(original.every(s=>matches(s,cache))&&next.some((s,j)=>s.points.some((p,i)=>Math.abs(p[0]-base[j].points[i][0])+Math.abs(p[1]-base[j].points[i][1])>1e-7))){const byId=new Map(next.map(s=>[s.id,bindPageStroke(s,cache)]));commit(strokes.map(s=>byId.get(s.id)||s));return;}}
+            if(l.transform){const cache=new Map(),{original,base,next}=l.transform;if(original.every(s=>matches(s,cache))&&next.some((s,j)=>s.points.some((p,i)=>Math.abs(p[0]-base[j].points[i][0])+Math.abs(p[1]-base[j].points[i][1])>1e-7))){const byId=new Map([...next,...(l.transform.wireNext||[])].map(s=>[s.id,bindPageStroke(s,cache)]));commit(strokes.map(s=>byId.get(s.id)||s));return;}}
+            if(l.mid){if(l.mid.next&&matches(l.mid.item)){const c2=new Map();commit(strokes.map(s=>s.id===l.mid.item.id?bindPageStroke(l.mid.next,c2):s));}else render();return;}   // v67: 가운데 선 옮김
+            if(l.partClick){setTool('edit');selected=new Set([l.partClick]);drawSelection();refresh();return;}   // v67: 부품을 누르기만 함 → 골라서 편집
             if (l.s) {
                 if (strokes.length >= LIMIT || strokes.reduce((n, s) => n + s.points.length, 0) + l.s.points.length > TOTAL_POINTS) {
                     render();
@@ -1879,8 +2119,6 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 if(!matches(l.s)){render();return;}
                 const g=geometry(l.s.anchor);
                 const explicit=l.s.tool==='highlight'?l.highlightMode:l.s.tool;
-                // v66: 회로 기호는 누르기만 하면 기본 크기로 그 자리에 놓는다.
-                if(l.s.tool==='sym'){const end=l.last||l.start,dx=Math.abs(end[0]-l.start[0])*g.w,dy=Math.abs(end[1]-l.start[1])*g.h;if(Math.hypot(dx,dy)<8)l.s={...l.s,points:symDefault(l.s.anchor,l.start,l.s.kind)};}
                 if([...LINE_LIKE,...BOX_LIKE].includes(explicit)){
                     const end=WIRES.includes(explicit)?l.s.points[1]:(l.last||l.s.points.at(-1)),dx=Math.abs(end[0]-l.start[0])*g.w,dy=Math.abs(end[1]-l.start[1])*g.h;
                     if(Math.hypot(dx,dy)<3||(BOX_LIKE.includes(explicit)&&Math.min(dx,dy)<3)){render();return;}
@@ -1921,6 +2159,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             showRing(e,tool==='eraser'&&visible&&!navHeld&&e.pointerType!=='touch'&&!e.target?.closest?.('.yja-ui,.yja-board-nav')&&!!anchorAt(e));
         },{capture:true,passive:true});
         document.addEventListener('pointerleave',()=>showRing(null,false));
+        inputRoot.addEventListener('pointermove',ghostMove,{capture:true,passive:true});   // v67: 부품 미리보기
+        document.addEventListener('pointerleave',()=>{if(ghost){ghost=null;drawGhost();}});
         addEventListener('blur',()=>showRing(null,false));
         layer.addEventListener('pointerup', e => { if (live?.pointer === e.pointerId && live.pointerType===e.pointerType) {
             move(e,true);
@@ -1956,6 +2196,9 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             setTool('select');
             return;
         }
+        // v67: 회로 — R 회전, X 좌우 반전(부품을 골랐거나 놓는 중일 때), Ctrl+D 복제
+        if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey&&!e.repeat&&['r','x'].includes(e.key.toLowerCase())&&(tool==='sym'||(['edit','lasso'].includes(tool)&&selectedItems().some(s=>s.tool==='sym')))&&(!e.target.closest?.('a,button')||e.target.closest?.('.yja-ui button,.yja-note-actions'))){e.preventDefault();if(e.key.toLowerCase()==='r')rotateAction();else mirrorAction();return;}
+        if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='d'&&['edit','lasso'].includes(tool)&&selected.size){e.preventDefault();duplicateSel();return;}
         if(e.code==='Space' && tool!=='select' && visible && !e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest?.('a,button')){e.preventDefault();if(!e.repeat)setNavigation(true);return;}
         // v28: letter shortcuts also work after keyboard activation of our own toolbar buttons.
         // Space/Enter retain native button activation; other site controls are not hijacked.
@@ -2207,6 +2450,20 @@ const edgeCss = `
 .yja-ui[data-wide=true] .yja-sec-head{font-size:11.5px!important;min-height:20px!important}
 .yja-ui[data-wide=true] .yja-board-top button{min-height:36px!important}
 .yja-ui[data-wide=true] .yja-board-top button small{font-size:13px!important}
+/* v67: 회로 칸 — 도구 줄·크기·분류 */
+.yja-ui .yja-sym-wrap{display:grid;gap:3px;min-width:0}
+.yja-ui:not([data-dock=bottom]) .yja-sym-tools{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:2px!important}
+.yja-ui[data-yja-edge-open] .yja-sym-tools button,.yja-ui .yja-sym-tools button{display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:1px!important;min-height:30px!important;height:auto!important;max-height:none!important;padding:2px 1px!important;min-width:0!important}
+.yja-ui .yja-sym-tools button small{display:block;font-size:9px!important;line-height:1.05!important;white-space:nowrap!important}
+.yja-ui .yja-sym-tools button svg{display:block!important;width:15px!important;height:15px!important}
+.yja-ui .yja-sym-sizes,.yja-ui .yja-sym-cats{display:flex;flex-wrap:wrap;gap:2px;align-items:center}
+.yja-ui .yja-sym-sizes .yja-size-label{font-size:10px;color:#d5d7de;margin-right:2px}
+.yja-ui[data-yja-edge-open] .yja-sym-sizes button,.yja-ui .yja-sym-sizes button{flex:1;min-width:0!important;min-height:22px!important;height:auto!important;padding:1px!important;font-size:10px!important}
+.yja-ui[data-yja-edge-open] .yja-sym-cats button,.yja-ui .yja-sym-cats button{flex:1 1 30%;min-width:0!important;min-height:22px!important;height:auto!important;padding:1px 2px!important;font-size:10px!important;font-weight:700!important}
+.yja-ui .yja-sym-group[hidden]{display:none!important}
+.yja-ui[data-wide=true] .yja-sym-tools{grid-template-columns:repeat(5,minmax(0,1fr))!important}
+.yja-ui[data-wide=true] .yja-sym-cats button{flex:1 1 15%;font-size:11px!important;min-height:26px!important}
+.yja-ui[data-wide=true] .yja-sym-sizes button{font-size:11px!important;min-height:24px!important}
 @media print{.yja-edge-tab,.yja-text-dialog{display:none!important}}
 `;
 let edgeDrawer = null;
@@ -2347,6 +2604,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'66.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'67.0.0',toggle}),configurable:false});
 toggle();
 })();
