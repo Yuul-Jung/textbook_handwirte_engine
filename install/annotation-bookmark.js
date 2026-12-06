@@ -289,17 +289,35 @@ function loadCore() {
     const SYMBOLS={};
     function defSym(kind,cat,short,name,o){SYMBOLS[kind]={cat,short,name,...o};}
     // 상자형 부품: 왼쪽·오른쪽·위·아래 핀 이름 목록으로 만든다. CLK는 삼각 표시, 제목은 몸체 위쪽 가운데.
+    // v69: 줄 수를 늘릴 수 있는 핀은 [이름, 묶음, 낱개 머리글자] — 묶음 a(주소)·d(데이터). 1줄이면 이름 그대로(버스처럼 한 줄),
+    //      n줄이면 A0…A(n−1)처럼 낱개 핀으로 그리고 상자가 그만큼 길어진다. 핀마다 id(원래 이름:비트)가 있어 줄 수가 바뀌어도 배선이 같은 핀을 따라간다.
     function blockSym(o){
-        const l=o.l||[],r=o.r||[],t=o.t||[],b=o.b||[],len=a=>Math.max(0,...a.map(n=>n.length));
-        let bw=Math.max(60,20*(Math.max(t.length,b.length)+1),Math.ceil(((len(l)+len(r))*5.6+16)/20)*20,Math.ceil((o.title.length*7+12)/20)*20);
-        const bh=20*(Math.max(l.length,r.length)+1)+(o.title?0:0),x0=l.length?10:0,y0=t.length?10:0,W=x0+bw+(r.length?10:0),H=y0+bh+(b.length?10:0);
-        let d=`M${x0} ${y0}H${x0+bw}V${y0+bh}H${x0}Z`;const pins=[],txt=[];
-        l.forEach((n,i)=>{const y=y0+20*(i+1);d+=`M0 ${y}H${x0}`;pins.push([0,y,'l']);if(n==='CLK')d+=`M${x0} ${y-6}L${x0+8} ${y}L${x0} ${y+6}`;else txt.push([n,x0+3,y+3.5,'start',9]);});
-        r.forEach((n,i)=>{const y=y0+20*(i+1);d+=`M${x0+bw} ${y}H${W}`;pins.push([W,y,'r']);txt.push([n,x0+bw-3,y+3.5,'end',9]);});
-        t.forEach((n,i)=>{const x=x0+20*(i+1);d+=`M${x} 0V${y0}`;pins.push([x,0,'t']);txt.push([n,x,y0+11,'middle',9]);});
-        b.forEach((n,i)=>{const x=x0+20*(i+1);d+=`M${x} ${y0+bh}V${H}`;pins.push([x,H,'b']);if(n==='CLK')d+=`M${x-6} ${y0+bh}L${x} ${y0+bh-8}L${x+6} ${y0+bh}`;else txt.push([n,x,y0+bh-3,'middle',9]);});
-        txt.push([o.title,x0+bw/2,y0+13,'middle',11]);
-        return {W,H,d,pins,txt};
+        const keys=new Set();for(const a of [o.l,o.r,o.t,o.b])for(const e of a||[])if(Array.isArray(e))keys.add(e[1]);
+        const geo=n=>{
+            const ex=a=>(a||[]).flatMap(e=>{if(!Array.isArray(e))return [[e,e+':0']];const [lab,g,pre]=e,k=n?.[g]||1;return k===1?[[lab,lab+':0']]:[...Array(k)].map((_,i)=>[pre+i,lab+':'+i]);});
+            const l=ex(o.l),r=ex(o.r),t=ex(o.t),b=ex(o.b),len=a=>Math.max(0,...a.map(q=>q[0].length));
+            let bw=Math.max(60,20*(Math.max(t.length,b.length)+1),Math.ceil(((len(l)+len(r))*5.6+16)/20)*20,Math.ceil((o.title.length*7+12)/20)*20);
+            const bh=20*(Math.max(l.length,r.length)+1),x0=l.length?10:0,y0=t.length?10:0,W=x0+bw+(r.length?10:0),H=y0+bh+(b.length?10:0);
+            let d=`M${x0} ${y0}H${x0+bw}V${y0+bh}H${x0}Z`;const pins=[],txt=[];
+            l.forEach(([nm,id],i)=>{const y=y0+20*(i+1);d+=`M0 ${y}H${x0}`;pins.push([0,y,'l',id]);if(nm==='CLK')d+=`M${x0} ${y-6}L${x0+8} ${y}L${x0} ${y+6}`;else txt.push([nm,x0+3,y+3.5,'start',9]);});
+            r.forEach(([nm,id],i)=>{const y=y0+20*(i+1);d+=`M${x0+bw} ${y}H${W}`;pins.push([W,y,'r',id]);txt.push([nm,x0+bw-3,y+3.5,'end',9]);});
+            t.forEach(([nm,id],i)=>{const x=x0+20*(i+1);d+=`M${x} 0V${y0}`;pins.push([x,0,'t',id]);txt.push([nm,x,y0+11,'middle',9]);});
+            b.forEach(([nm,id],i)=>{const x=x0+20*(i+1);d+=`M${x} ${y0+bh}V${H}`;pins.push([x,H,'b',id]);if(nm==='CLK')d+=`M${x-6} ${y0+bh}L${x} ${y0+bh-8}L${x+6} ${y0+bh}`;else txt.push([nm,x,y0+bh-3,'middle',9]);});
+            txt.push([o.title,x0+bw/2,y0+13,'middle',11]);
+            return {W,H,d,pins,txt};
+        };
+        const S=geo(null);if(keys.size){S.groups=Object.fromEntries([...keys].map(k=>[k,16]));S.make=geo;}return S;
+    }
+    // 선택기(MUX·DEMUX): N입력(N출력) 사다리꼴. 선택선은 1줄(버스처럼) 또는 낱개 s줄(S0…, 최대 log2 N). 낱개면 몸체가 그만큼 넓어진다.
+    function plexSym(N,demux){
+        const geo=n=>{
+            const s=n?.s||1,bw=s>1?20*s:20,Hb=20*(N+1),H=Hb+10,W=bw+20,xr=10+bw,mid=Hb/2,io=[...Array(N)].map((_,i)=>20*(i+1)),pins=[];let d,txt;
+            if(!demux){d=io.map(y=>`M0 ${y}H10`).join('')+`M10 0L${xr} 10V${Hb-10}L10 ${Hb}ZM${xr} ${mid}H${W}`;io.forEach((y,i)=>pins.push([0,y,'l','I:'+i]));pins.push([W,mid,'r','Y:0']);txt=io.map((y,i)=>[String(i),13,y+3.5,'start',9]);}
+            else{d=`M0 ${mid}H10M10 10L${xr} 0V${Hb}L10 ${Hb-10}Z`+io.map(y=>`M${xr} ${y}H${W}`).join('');pins.push([0,mid,'l','I:0']);io.forEach((y,i)=>pins.push([W,y,'r','Y:'+i]));txt=io.map((y,i)=>[String(i),xr-3,y+3.5,'end',9]);}
+            for(let j=0;j<s;j++){const x=20+20*j,ye=demux?Hb-10+(x-10)/bw*10:Hb-(x-10)/bw*10;d+=`M${x} ${ye}V${H}`;pins.push([x,H,'b','S:'+j]);if(s>1)txt.push(['S'+j,x,ye-3,'middle',8]);}
+            return {W,H,d,pins,txt};
+        };
+        const S=geo(null),smax=Math.log2(N);if(smax>1){S.groups={s:smax};S.make=geo;}return S;
     }
     {
         const G2=[[0,10,'l'],[0,30,'l'],[70,20,'r']],G1=[[0,20,'l'],[70,20,'r']],G3=[[0,10,'l'],[0,30,'l'],[0,50,'l'],[90,30,'r']];
@@ -320,11 +338,12 @@ function loadCore() {
         defSym('tbuf','gate','3상','3상 버퍼',{W:70,H:40,d:'M0 20H10M10 2L55 20L10 38ZM55 20H70M30 0V10',pins:[[0,20,'l'],[30,0,'t'],[70,20,'r']]});
         defSym('tinv','gate','3상NOT','3상 인버터',{W:70,H:40,d:'M0 20H10M10 4L48 20L10 36ZM56 20H70M30 0V12',bub:[[52,20]],pins:[[0,20,'l'],[30,0,'t'],[70,20,'r']]});
         const num=(n,x,y0,anchor)=>[...Array(n)].map((_,i)=>[String(i),x,y0+20*i,anchor,9]);
-        defSym('mux2','plex','MUX2','MUX 2:1',{W:40,H:70,d:'M0 20H10M0 40H10M10 0L30 10V50L10 60ZM30 30H40M20 55V70',txt:num(2,13,23.5,'start'),pins:[[0,20,'l'],[0,40,'l'],[40,30,'r'],[20,70,'b']]});
-        defSym('mux4','plex','MUX4','MUX 4:1',{W:40,H:110,d:'M0 20H10M0 40H10M0 60H10M0 80H10M10 0L30 10V90L10 100ZM30 50H40M20 95V110',txt:num(4,13,23.5,'start'),pins:[[0,20,'l'],[0,40,'l'],[0,60,'l'],[0,80,'l'],[40,50,'r'],[20,110,'b']]});
-        defSym('mux8','plex','MUX8','MUX 8:1',{W:40,H:190,d:[...Array(8)].map((_,i)=>`M0 ${20+20*i}H10`).join('')+'M10 0L30 10V170L10 180ZM30 90H40M20 175V190',txt:num(8,13,23.5,'start'),pins:[...[...Array(8)].map((_,i)=>[0,20+20*i,'l']),[40,90,'r'],[20,190,'b']]});
-        defSym('demux2','plex','DEMUX2','DEMUX 1:2',{W:40,H:70,d:'M0 30H10M10 10L30 0V60L10 50ZM30 20H40M30 40H40M20 55V70',txt:num(2,27,23.5,'end'),pins:[[0,30,'l'],[40,20,'r'],[40,40,'r'],[20,70,'b']]});
-        defSym('demux4','plex','DEMUX4','DEMUX 1:4',{W:40,H:110,d:'M0 50H10M10 10L30 0V100L10 90ZM30 20H40M30 40H40M30 60H40M30 80H40M20 95V110',txt:num(4,27,23.5,'end'),pins:[[0,50,'l'],[40,20,'r'],[40,40,'r'],[40,60,'r'],[40,80,'r'],[20,110,'b']]});
+        defSym('mux2','plex','MUX2','MUX 2:1',plexSym(2));
+        defSym('mux4','plex','MUX4','MUX 4:1',plexSym(4));
+        defSym('mux8','plex','MUX8','MUX 8:1',plexSym(8));
+        defSym('mux16','plex','MUX16','MUX 16:1',plexSym(16));
+        defSym('demux2','plex','DEMUX2','DEMUX 1:2',plexSym(2,true));
+        defSym('demux4','plex','DEMUX4','DEMUX 1:4',plexSym(4,true));
         defSym('dec2','plex','DEC2:4','디코더 2:4',blockSym({l:['A0','A1','EN'],r:['Y0','Y1','Y2','Y3'],title:'DEC'}));
         defSym('dec3','plex','DEC3:8','디코더 3:8',blockSym({l:['A0','A1','A2','EN'],r:['Y0','Y1','Y2','Y3','Y4','Y5','Y6','Y7'],title:'DEC'}));
         defSym('enc4','plex','ENC4:2','우선순위 인코더 4:2',blockSym({l:['D0','D1','D2','D3'],r:['Y0','Y1','V'],title:'ENC'}));
@@ -347,13 +366,13 @@ function loadCore() {
         defSym('jkff','mem','JK-FF','JK 플립플롭',{W:60,H:80,d:'M0 20H10M0 40H10M0 60H10'+FF(80)+CK(40)+'M50 20H60M50 60H60',txt:[['J',13,24,'start',10],['K',13,64,'start',10],['Q',47,24,'end',10],['Q̄',47,64,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[0,60,'l'],[60,20,'r'],[60,60,'r']]});
         defSym('srl','mem','SR래치','SR 래치',{W:60,H:60,d:'M0 20H10M0 40H10'+FF(60)+'M50 20H60M50 40H60',txt:[['S',13,24,'start',10],['R',13,44,'start',10],['Q',47,24,'end',10],['Q̄',47,44,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[60,20,'r'],[60,40,'r']]});
         defSym('dlat','mem','D래치','D 래치',{W:60,H:60,d:'M0 20H10M0 40H10'+FF(60)+'M50 20H60',txt:[['D',13,24,'start',10],['EN',13,44,'start',9],['Q',47,24,'end',10]],pins:[[0,20,'l'],[0,40,'l'],[60,20,'r']]});
-        defSym('reg','mem','REG','레지스터',blockSym({l:['D','EN'],r:['Q'],b:['CLK','RST'],title:'REG'}));
-        defSym('cnt','mem','카운터','카운터',blockSym({l:['EN','LD','D'],r:['Q','TC'],b:['CLK','RST'],title:'CNT'}));
-        defSym('shreg','mem','시프트','시프트 레지스터',blockSym({l:['SI','EN'],r:['Q','SO'],b:['CLK','RST'],title:'SHIFT'}));
-        defSym('ram','mem','RAM','RAM',blockSym({l:['ADDR','DIN','WE'],r:['DOUT'],b:['CLK'],title:'RAM'}));
-        defSym('rom','mem','ROM','ROM',blockSym({l:['ADDR'],r:['DATA'],title:'ROM'}));
-        defSym('rf','mem','RF','레지스터 파일',blockSym({l:['RA1','RA2','WA','WD','WE'],r:['RD1','RD2'],b:['CLK'],title:'RF'}));
-        defSym('fifo','mem','FIFO','FIFO',blockSym({l:['DIN','WR','RD'],r:['DOUT','FULL','EMPTY'],b:['CLK','RST'],title:'FIFO'}));
+        defSym('reg','mem','REG','레지스터',blockSym({l:[['D','d','D'],'EN'],r:[['Q','d','Q']],b:['CLK','RST'],title:'REG'}));
+        defSym('cnt','mem','카운터','카운터',blockSym({l:['EN','LD',['D','d','D']],r:[['Q','d','Q'],'TC'],b:['CLK','RST'],title:'CNT'}));
+        defSym('shreg','mem','시프트','시프트 레지스터',blockSym({l:['SI','EN'],r:[['Q','d','Q'],'SO'],b:['CLK','RST'],title:'SHIFT'}));
+        defSym('ram','mem','RAM','RAM',blockSym({l:[['ADDR','a','A'],['DIN','d','D'],'WE'],r:[['DOUT','d','Q']],b:['CLK'],title:'RAM'}));
+        defSym('rom','mem','ROM','ROM',blockSym({l:[['ADDR','a','A']],r:[['DATA','d','D']],title:'ROM'}));
+        defSym('rf','mem','RF','레지스터 파일',blockSym({l:[['RA1','a','RA1_'],['RA2','a','RA2_'],['WA','a','WA'],['WD','d','WD'],'WE'],r:[['RD1','d','RD1_'],['RD2','d','RD2_']],b:['CLK'],title:'RF'}));
+        defSym('fifo','mem','FIFO','FIFO',blockSym({l:[['DIN','d','D'],'WR','RD'],r:[['DOUT','d','Q'],'FULL','EMPTY'],b:['CLK','RST'],title:'FIFO'}));
         defSym('in','io','입력','입력 포트',{W:40,H:20,d:'M0 0H30L40 10L30 20H0Z',pins:[[40,10,'r']]});
         defSym('out','io','출력','출력 포트',{W:40,H:20,d:'M0 10L10 0H40V20H10Z',pins:[[0,10,'l']]});
         defSym('io','io','양방향','양방향 포트',{W:40,H:20,d:'M0 10L10 0H30L40 10L30 20H10Z',pins:[[0,10,'l']]});
@@ -366,6 +385,11 @@ function loadCore() {
         defSym('start','fsm','시작','시작 상태',{W:60,H:60,d:'M0 30A30 30 0 1 0 60 30A30 30 0 1 0 0 30ZM5 30A25 25 0 1 0 55 30A25 25 0 1 0 5 30Z',pins:[[0,30,'l'],[60,30,'r'],[30,0,'t'],[30,60,'b']]});
     }
     const validKind=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(SYMBOLS,k);
+    // v69: 줄 수 n = {a:주소, d:데이터, s:선택} (2 이상만 저장, 없으면 1줄). 부품 모양은 n마다 한 번 만들어 둔다.
+    const LINE_NAMES={a:'주소',d:'데이터',s:'선택'},SYM_CACHE=new Map();
+    function normN(kind,n){const G=SYMBOLS[kind]?.groups;if(!G||!n||typeof n!=='object'||Array.isArray(n))return undefined;const o={};for(const k of Object.keys(G))if(Number.isInteger(n[k])&&n[k]>=2&&n[k]<=G[k])o[k]=n[k];return Object.keys(o).length?o:undefined;}
+    const validN=(kind,n)=>n===undefined||(!!n&&typeof n==='object'&&!Array.isArray(n)&&Object.keys(n).length>0&&Object.keys(n).every(k=>{const G=SYMBOLS[kind]?.groups;return !!G&&Object.prototype.hasOwnProperty.call(G,k)&&Number.isInteger(n[k])&&n[k]>=2&&n[k]<=G[k];}));
+    function symDef(kind,n){const B=SYMBOLS[kind];n=normN(kind,n);if(!B||!n)return B;const key=kind+JSON.stringify(n);let S=SYM_CACHE.get(key);if(!S){S={...B,...B.make(n)};SYM_CACHE.set(key,S);}return S;}
     // 회전·반전: 기호 좌표(x,y) → 상자 좌표. [a,b,c,d,e,f]: X=a·x+c·y+e, Y=b·x+d·y+f (SVG matrix와 같음)
     function symMatrix(S,box,rot=0,flip=false){
         const odd=rot%2===1,sx=(box.r-box.l)/(odd?S.H:S.W)||1,sy=(box.b-box.t)/(odd?S.W:S.H)||1;
@@ -376,12 +400,12 @@ function loadCore() {
     const mapPt=(M,x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
     const DIRS={l:[-1,0],r:[1,0],t:[0,-1],b:[0,1]};
     // 상자(px) 안의 핀 위치·방향 [{x,y,dir}]
-    function symPins(kind,box,rot=0,flip=false){const S=SYMBOLS[kind];if(!S)return [];const M=symMatrix(S,box,rot,flip);
-        return S.pins.map(([x,y,dir])=>{const [X,Y]=mapPt(M,x,y),v=DIRS[dir],dx=M[0]*v[0]+M[2]*v[1],dy=M[1]*v[0]+M[3]*v[1];
-            return {x:X,y:Y,dir:Math.abs(dx)>=Math.abs(dy)?(dx<0?'l':'r'):(dy<0?'t':'b')};});}
+    function symPins(kind,box,rot=0,flip=false,n){const S=symDef(kind,n);if(!S)return [];const M=symMatrix(S,box,rot,flip);
+        return S.pins.map(([x,y,dir,id],i)=>{const [X,Y]=mapPt(M,x,y),v=DIRS[dir],dx=M[0]*v[0]+M[2]*v[1],dy=M[1]*v[0]+M[3]*v[1];
+            return {x:X,y:Y,id:id??'#'+i,dir:Math.abs(dx)>=Math.abs(dy)?(dx<0?'l':'r'):(dy<0?'t':'b')};});}
     // 기호 그림(<g>): 상자에 맞춰 늘리되 선 굵기는 그대로(vector-effect). 글자는 회전해도 바로 서게 따로 놓는다. 아이콘은 큰 글자만.
-    function symbolArt(kind,box,color,width,icon=false,rot=0,flip=false){
-        const S=SYMBOLS[kind],g=svg('g');if(!S)return g;
+    function symbolArt(kind,box,color,width,icon=false,rot=0,flip=false,n){
+        const S=symDef(kind,n),g=svg('g');if(!S)return g;
         const M=symMatrix(S,box,rot,flip),inner=svg('g',{transform:`matrix(${M.map(v=>+v.toFixed(4)).join(' ')})`});
         const line={stroke:color,fill:'none','stroke-width':width,'vector-effect':'non-scaling-stroke','stroke-linecap':'round','stroke-linejoin':'round'};
         inner.append(svg('path',{d:S.d,...line}));
@@ -669,6 +693,10 @@ function loadCore() {
         ui.addEventListener('click',e=>{const b=e.target.closest?.('button');if(e.detail>0&&b)b.blur();});
         const buttons = new Map();
         // v66: 회로 기호 단추·고른 기호, 접는 칸 머리의 현재 색·굵기 표시
+        const LINES_KEY='yja-circuit-lines:v1';let symNs={},syncLines=null;try{const o=JSON.parse(localStorage.getItem(LINES_KEY)||'{}');for(const [k,v] of Object.entries(o&&typeof o==='object'?o:{})){const n=validKind(k)?normN(k,v):undefined;if(n)symNs[k]=n;}}catch{}
+        const symLines=k=>symNs[k];   // v69: 다음에 놓을 부품의 줄 수(부품마다 따로 기억)
+        function setSymLines(key,delta){const G=SYMBOLS[symKind]?.groups;if(!G?.[key])return;const v=Math.max(1,Math.min(G[key],(symNs[symKind]?.[key]||1)+delta)),n=normN(symKind,{...(symNs[symKind]||{}),[key]:v});
+            if(n)symNs[symKind]=n;else delete symNs[symKind];try{localStorage.setItem(LINES_KEY,JSON.stringify(symNs));}catch{}syncLines?.();drawGhost();status('다음에 놓을 '+SYMBOLS[symKind].name+': '+LINE_NAMES[key]+' '+v+'줄');}
         const symButtons=new Map();let symKind='and',secColorDot=null,secWidthText=null,gridU=12,symRot=0,symFlip=false,ghost=null,junctionMask=new Map();
         const group = () => { const g = el('div', 'yja-group'); ui.append(g); return g; };
         // v44: original, consistent 24-unit outline glyphs; tool names and handlers unchanged.
@@ -770,6 +798,11 @@ function loadCore() {
             const ic=svg('svg',{viewBox:`-4 -4 ${S.W+8} ${S.H+8}`,'aria-hidden':'true',preserveAspectRatio:'xMidYMid meet'});ic.append(symbolArt(k,{l:0,t:0,r:S.W,b:S.H},'currentColor',1.3,true));
             b.append(ic,el('small','',S.short));b.addEventListener('click',()=>{if(tool==='sym'&&symKind===k){setTool(lastInk);return;}symKind=k;setTool('sym');});catGrids.get(S.cat).append(b);symButtons.set(k,b);
         }
+        const symLinesRow=el('div','yja-sym-lines');symLinesRow.title='새로 놓을 부품의 줄 수: 버스 한 줄 대신 A0, A1 …처럼 핀을 하나씩';symGroup.append(symLinesRow);
+        syncLines=()=>{const G=tool==='sym'?SYMBOLS[symKind]?.groups:null;symLinesRow.hidden=!G;symLinesRow.replaceChildren();if(!G)return;symLinesRow.append(el('span','yja-size-label','줄 수'));
+            for(const k of Object.keys(G)){const v=symNs[symKind]?.[k]||1,box=el('span','yja-line-ctl'),minus=el('button','','−'),num=el('b','',String(v)),plus=el('button','','+');minus.type=plus.type='button';
+                minus.setAttribute('aria-label',LINE_NAMES[k]+' 줄 줄이기');plus.setAttribute('aria-label',LINE_NAMES[k]+' 줄 늘리기');minus.disabled=v<=1;plus.disabled=v>=G[k];
+                minus.addEventListener('click',()=>setSymLines(k,-1));plus.addEventListener('click',()=>setSymLines(k,1));box.append(el('span','',LINE_NAMES[k]),minus,num,plus);symLinesRow.append(box);}};
         function syncSym(){for(const [c,b] of catButtons)b.setAttribute('aria-pressed',String(c===symCat));for(const [c,gr] of catGrids)gr.hidden=c!==symCat;for(const [n,b] of sizeBtns)b.setAttribute('aria-pressed',String(n===gridU));}
         syncSym();
         const pg=group();pg.classList.add('yja-sep');pg.classList.add('yja-presets');
@@ -1075,8 +1108,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function refreshRecovery(){recovery.hidden=!saveFailed;retry.disabled=storageBlocked;rawBackup.hidden=corruptRaw===null;recoveryText.textContent=storageBlocked?(corruptRaw!==null?'오류 원본 백업 · 정상 JSON 불러오기 가능':'저장 충돌/읽기 오류 · 백업 후 새로고침'):'저장 실패 · 재시도 또는 백업';}
         function payload() { return { schema: SCHEMA, course, chapter, revision, strokes, boards, activeBoard, ...(gaps.length?{gaps}:{}) }; }
         function validate(o) { if (!o || o.schema !== SCHEMA || o.course !== course || o.chapter !== chapter || o.revision !== revision || !Array.isArray(o.strokes) || o.strokes.length > LIMIT)
-            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)),gapData=validateGaps(o.gaps),gapIds=new Set(gapData.map(g=>g.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):isGapId(s.anchor)?gapIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || (s.tool==='image'&&!validImageSrc(s.src)) || (s.tool==='sym'&&(!validKind(s.kind)||(s.rot!==undefined&&![0,1,2,3].includes(s.rot))||(s.flip!==undefined&&typeof s.flip!=='boolean'))) || (WIRES.includes(s.tool)&&(!ROUTES.includes(s.route)||(s.m!==undefined&&!(Number.isFinite(s.m)&&s.m>=0&&s.m<=1))||(s.da!==undefined&&!PIN_DIRS.includes(s.da))||(s.db!==undefined&&!PIN_DIRS.includes(s.db)))) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 20 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
-            throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), ...(s.tool==='image'?{src:s.src}:{}), ...(s.tool==='sym'?{kind:s.kind,...(s.rot?{rot:s.rot}:{}),...(s.flip?{flip:true}:{})}:{}), ...(WIRES.includes(s.tool)?{route:s.route,...(s.m!==undefined&&s.m!==.5?{m:s.m}:{}),...(s.da?{da:s.da}:{}),...(s.db?{db:s.db}:{})}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
+            throw Error('스키마 또는 교재/장/개정 ID 불일치'); const pageData=validateBoards(o.boards,o.activeBoard),validBoardIds=new Set(pageData.boards.map(b=>b.id)),gapData=validateGaps(o.gaps),gapIds=new Set(gapData.map(g=>g.id)); let total = 0; const ids = new Set(); const validated=o.strokes.map(s => { if (!s || typeof s.id !== 'string' || s.id.length > 100 || ids.has(s.id) || !(isBoardId(s.anchor)?validBoardIds.has(s.anchor):isGapId(s.anchor)?gapIds.has(s.anchor):anchors.has(s.anchor)) || !drawTools.includes(s.tool) || (s.tool==='text'&&(!validText(s.text)||(s.sourceText!==undefined&&!validText(s.sourceText)))) || (s.tool==='image'&&!validImageSrc(s.src)) || (s.tool==='sym'&&(!validKind(s.kind)||(s.rot!==undefined&&![0,1,2,3].includes(s.rot))||(s.flip!==undefined&&typeof s.flip!=='boolean')||!validN(s.kind,s.n))) || (WIRES.includes(s.tool)&&(!ROUTES.includes(s.route)||(s.m!==undefined&&!(Number.isFinite(s.m)&&s.m>=0&&s.m<=1))||(s.da!==undefined&&!PIN_DIRS.includes(s.da))||(s.db!==undefined&&!PIN_DIRS.includes(s.db)))) || !validColor(s.color) || (s.opacity!==undefined&&!validOpacity(s.opacity)) || !Number.isFinite(s.width) || s.width < 1 || s.width > 20 || !Array.isArray(s.layout) || s.layout.length < 2 || s.layout.length > 100 || !s.layout.every(Number.isFinite) || !Array.isArray(s.points) || !s.points.length || s.points.length > POINT_LIMIT || (total += s.points.length) > TOTAL_POINTS || (!['pen', 'highlight'].includes(s.tool) && s.points.length !== 2))
+            throw Error('잘못된 판서 데이터'); ids.add(s.id); return { id: s.id, anchor: s.anchor, tool: s.tool, color: s.color, width: s.width, ...(s.opacity===undefined?{}:{opacity:s.opacity}), layout: s.layout.slice(), smooth: s.smooth === true, ...(s.tool==='text'?{text:s.text,...(s.sourceText===undefined?{}:{sourceText:s.sourceText})}:{}), ...(s.tool==='image'?{src:s.src}:{}), ...(s.tool==='sym'?{kind:s.kind,...(s.rot?{rot:s.rot}:{}),...(s.flip?{flip:true}:{}),...(s.n?{n:{...s.n}}:{})}:{}), ...(WIRES.includes(s.tool)?{route:s.route,...(s.m!==undefined&&s.m!==.5?{m:s.m}:{}),...(s.da?{da:s.da}:{}),...(s.db?{db:s.db}:{})}:{}), points: s.points.map(p => { if (!Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite) || p[0] < 0 || p[0] > 1 || p[1] < 0 || p[1] > 1 || p[2] < 0 || p[2] > 1)
                 throw Error('잘못된 좌표'); return p.slice(); }) }; }); return {...pageData,gaps:gapData,strokes:validated}; }
         // v12: retain the exact loaded value; never silently replace a changed or corrupt record.
         let storedRaw = null, corruptRaw = null, inherited = 0;
@@ -1129,7 +1162,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function setNavigation(v){if(navHeld===v)return;finish(false);clearLaser();navHeld=v;drawSelection();refresh();}
         function refresh() { if(pageButton){pageButton.querySelector('small').textContent=pageMode?'전체 판서':'절별 판서';pageButton.setAttribute('aria-label',pageMode?'전체 판서':'절별 판서');pageButton.setAttribute('aria-pressed',String(pageMode));document.body.classList.toggle('yja-page-drawing',tool!=='select'&&visible&&!navHeld);document.body.classList.toggle('yja-page-pen-only',inputMode==='pen');} const hs=historyStore.stats();sessionInfo.textContent=(inkState?inkLabel()+' · ':'')+`이력 ${hs.undo}/${hs.redo} · 보존 좌표 ${hs.points.toLocaleString('ko-KR')}/300,000 · 오래된 이력 정리 ${hs.evicted}회 · 저장 ${saveSuccesses}/${saveAttempts} · ${lastSaveMs.toFixed(1)}ms`; modeReadout.textContent=!visible?'판서 숨김':navHeld?'일시 탐색':tool==='select'?'읽기 모드':(tool==='pen'&&autoShape?'자동 도형':tool==='highlight'&&highlightShape!=='free'?'형광펜 · '+shapeNames[highlightShape]:(tool==='sym'?'회로 · '+SYMBOLS[symKind].name:buttons.get(tool).getAttribute('aria-label')))+' · '+(inputMode==='pen'?'펜만':'펜+마우스');modeReadout.dataset.active=String(tool!=='select'&&visible&&!navHeld); refreshRecovery(); buttons.get('autoShape').setAttribute('aria-pressed',String(autoShape&&tool==='pen'||tool==='highlight'&&highlightShape==='auto'));buttons.get('axisSnap').setAttribute('aria-pressed',String(axisSnap));refreshPresets(); const currentOpacity=styleFor(presetKey(tool)||lastInk).opacity??defaultOpacity(presetKey(tool)||lastInk);customColor.value=color;opacityRange.value=String(Math.round(currentOpacity*100));opacityText.textContent='불투명도 '+Math.round(currentOpacity*100)+'%'; range.value=String(width);wl.textContent='굵기 '+width; for(const [n,b] of widthButtons)b.setAttribute('aria-pressed',String(n===width)); if(!external){host.classList.toggle('yja-drawing', tool !== 'select' && visible && !navHeld); host.classList.toggle('yja-pen-only',inputMode==='pen');} modeButton.querySelector('small').textContent=inputMode==='both'?'혼합':'펜만';modeButton.setAttribute('aria-pressed',String(inputMode==='pen'));modeButton.setAttribute('aria-label',inputMode==='both'?'펜+마우스':'펜만 판서'); updateDiag(); layer.toggleAttribute('hidden', !visible); if(gapGuide&&tool!=='gap'&&!gapGuide.hidden)gapGuide.hidden=true; for (const t of ['select', 'edit', 'lasso', 'gap', 'eraser', 'laser', ...drawTools.filter(t=>t!=='image')])
             buttons.get(t).setAttribute('aria-pressed', String((t === tool && !(t==='pen'&&autoShape))||(tool==='highlight'&&['line','rect','arrow','circle'].includes(t)&&highlightShape===t))); buttons.get('eye').setAttribute('aria-pressed', String(!visible)); for (const [c, b] of colorButtons)
-            b.setAttribute('aria-pressed', String(c === color)); for(const [k,b2] of symButtons)b2.setAttribute('aria-pressed',String(tool==='sym'&&symKind===k)); if(secColorDot)secColorDot.style.background=color; if(secWidthText)secWidthText.textContent=String(width); buttons.get('undo').disabled = !undo.length; buttons.get('redo').disabled = !redo.length; buttons.get('deleteSelection').disabled=!selected.size||!visible||navHeld; boardNav.yjaSync?.(); const name = buttons.get(tool).textContent; status(saveFailed ? '저장 불가 · JSON 내보내기' : (!visible ? '판서 숨김' : navHeld ? '일시 탐색 · Space 해제' : name + ' · ' + strokes.length + '개' + (autoShape&&tool==='pen'?' · 자동 도형':tool==='highlight'&&highlightShape!=='free'?' · '+shapeNames[highlightShape]:'') + (axisSnap&&(autoShape&&tool==='pen'||['line','arrow'].includes(tool)||tool==='highlight'&&['auto','line','arrow'].includes(highlightShape))?' · 축 정렬':'') + (['edit','lasso'].includes(tool) ? (selected.size?' · 선택 '+selected.size+'개':tool==='lasso'?' · 영역 그리기':' · 획 선택'):'') + (layoutHidden ? ' · 배치 변경 숨김 ' + layoutHidden : '') + (inkState ? ' · ' + inkLabel() : '')), saveFailed || layoutHidden > 0 || inkState?.t==='err'); }
+            b.setAttribute('aria-pressed', String(c === color)); for(const [k,b2] of symButtons)b2.setAttribute('aria-pressed',String(tool==='sym'&&symKind===k));syncLines?.(); if(secColorDot)secColorDot.style.background=color; if(secWidthText)secWidthText.textContent=String(width); buttons.get('undo').disabled = !undo.length; buttons.get('redo').disabled = !redo.length; buttons.get('deleteSelection').disabled=!selected.size||!visible||navHeld; boardNav.yjaSync?.(); const name = buttons.get(tool).textContent; status(saveFailed ? '저장 불가 · JSON 내보내기' : (!visible ? '판서 숨김' : navHeld ? '일시 탐색 · Space 해제' : name + ' · ' + strokes.length + '개' + (autoShape&&tool==='pen'?' · 자동 도형':tool==='highlight'&&highlightShape!=='free'?' · '+shapeNames[highlightShape]:'') + (axisSnap&&(autoShape&&tool==='pen'||['line','arrow'].includes(tool)||tool==='highlight'&&['auto','line','arrow'].includes(highlightShape))?' · 축 정렬':'') + (['edit','lasso'].includes(tool) ? (selected.size?' · 선택 '+selected.size+'개':tool==='lasso'?' · 영역 그리기':' · 획 선택'):'') + (layoutHidden ? ' · 배치 변경 숨김 ' + layoutHidden : '') + (inkState ? ' · ' + inkLabel() : '')), saveFailed || layoutHidden > 0 || inkState?.t==='err'); }
         // v61: 나스 저장 (강사 화면에서만)
         let inkPending=null,inkTimer=0,inkBusy=false,inkAgain=false,inkLoading=!!inkCfg,inkState=inkCfg?{t:'load'}:null,inkDb=null;
         function idb(){return inkDb||(inkDb=new Promise((ok,no)=>{const r=indexedDB.open('yja-ink',1);r.onupgradeneeded=()=>r.result.createObjectStore('pending');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);}));}
@@ -1452,7 +1485,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 const box=pixelBounds(pts),lines=s.text.split('\n'),size=Math.max(1,(box.b-box.t)/lines.length/1.25);
                 lines.forEach((line,i)=>{const t=svg('text',{x:box.l,y:box.t+size*(1+i*1.25),fill:s.color,stroke:'none','font-family':'system-ui,sans-serif','font-size':size,'xml:space':'preserve'});t.textContent=line;const measured=measureText(line,size);if(measured>box.r-box.l&&box.r>box.l){t.setAttribute('textLength',box.r-box.l);t.setAttribute('lengthAdjust','spacingAndGlyphs');}g.append(t);});
             }
-            else if(s.tool==='sym'){g.append(symbolArt(s.kind,pixelBounds(pts),s.color,w,false,s.rot||0,!!s.flip));}
+            else if(s.tool==='sym'){g.append(symbolArt(s.kind,pixelBounds(pts),s.color,w,false,s.rot||0,!!s.flip,s.n));}
             else if (s.tool === 'pen') {
                 g.append(svg('path',{d:inkPath(pts,w),fill:s.color,stroke:'none','fill-rule':'nonzero'}));
             }
@@ -1815,7 +1848,11 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             if(box.b+r.top<0||box.t+r.top>innerHeight)return;
             const bar=el('div','yja-note-actions');bar.setAttribute('role','group');bar.setAttribute('aria-label','선택 주석 조작');
             const action=(name,fn)=>{const b=el('button','',name);b.type='button';b.addEventListener('click',fn);bar.append(b);};
-            if(circuit){if(items.some(s=>s.tool==='sym')){action('⟳ 회전',()=>rotateAction());action('⇋ 반전',()=>mirrorAction());}if(items.length===1&&WIRES.includes(item.tool))action('꺾임 바꾸기',()=>cycleRoute());action('⧉ 복제',()=>duplicateSel());action('삭제',()=>deleteSelection());}   // v67
+            if(circuit){if(items.some(s=>s.tool==='sym')){action('⟳ 회전',()=>rotateAction());action('⇋ 반전',()=>mirrorAction());}
+                const syms=items.filter(s=>s.tool==='sym'&&SYMBOLS[s.kind]?.groups);   // v69: 줄 수
+                for(const k of Object.keys(LINE_NAMES)){const has=syms.filter(s=>SYMBOLS[s.kind].groups[k]);if(!has.length)continue;const vals=[...new Set(has.map(s=>linesOf(s)(k)))],ctl=el('span','yja-na-lines'),mb=el('button','','−'),pb=el('button','','+');
+                    mb.type=pb.type='button';mb.setAttribute('aria-label',LINE_NAMES[k]+' 줄 줄이기');pb.setAttribute('aria-label',LINE_NAMES[k]+' 줄 늘리기');mb.title=pb.title='버스 한 줄 대신 핀을 하나씩(붙은 배선은 같은 핀을 따라감)';
+                    mb.addEventListener('click',()=>linesAction(k,-1));pb.addEventListener('click',()=>linesAction(k,1));ctl.append(el('span','',LINE_NAMES[k]+' '+(vals.length===1?vals[0]:'…')+'줄'),mb,pb);bar.append(ctl);}if(items.length===1&&WIRES.includes(item.tool))action('꺾임 바꾸기',()=>cycleRoute());action('⧉ 복제',()=>duplicateSel());action('삭제',()=>deleteSelection());}   // v67
             else {action('수정',()=>openText(null,item.anchor,item));action('삭제',()=>deleteSelection());}
             document.body.append(bar);noteActions=bar;const w=bar.offsetWidth,h=bar.offsetHeight;
             bar.style.left=Math.max(4,Math.min(innerWidth-w-4,r.left+box.l))+'px';bar.style.top=Math.max(4,Math.min(innerHeight-h-4,r.top+box.t-h-6<4?r.top+box.b+6:r.top+box.t-h-6))+'px';
@@ -1927,8 +1964,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         const snapPx=(v,o)=>Math.round((v-o)/gridU)*gridU+o;
         function snapNorm(anchor,p,g=geometry(anchor)){const [ox,oy]=gridOrigin(anchor);return [clamp(snapPx(p[0]*g.w,ox)/g.w),clamp(snapPx(p[1]*g.h,oy)/g.h),p[2]];}
         // 부품 상자: 가운데를 c(정규화)에 두고 왼쪽 위를 격자에 맞춘다(크기 = 기호 좌표 × gridU/10)
-        function symPlace(anchor,c,kind,rot=symRot){
-            const S=SYMBOLS[kind],g=geometry(anchor),s=gridU/10,odd=rot%2===1,w=(odd?S.H:S.W)*s,h=(odd?S.W:S.H)*s;
+        function symPlace(anchor,c,kind,rot=symRot,n){
+            const S=symDef(kind,n),g=geometry(anchor),s=gridU/10,odd=rot%2===1,w=(odd?S.H:S.W)*s,h=(odd?S.W:S.H)*s;
             const [ox,oy]=gridOrigin(anchor);let x=snapPx(c[0]*g.w-w/2,ox),y=snapPx(c[1]*g.h-h/2,oy);
             x=Math.max(0,Math.min(g.w-w,x));y=Math.max(0,Math.min(g.h-h,y));
             return [[x/g.w,y/g.h,1],[Math.min(1,(x+w)/g.w),Math.min(1,(y+h)/g.h),1]];
@@ -1940,12 +1977,12 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             const r=layer.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,cache=new Map();
             return strokes.slice().reverse().find(s=>{if(s.tool!=='sym'||!matches(s,cache))return false;const box=symBoxPx(s,cache);
                 if(x<box.l-2||x>box.r+2||y<box.t-2||y>box.b+2)return false;
-                if(nearPinFree&&symPins(s.kind,box,s.rot||0,!!s.flip).some(q=>Math.hypot(q.x-x,q.y-y)<=12))return false;return true;});
+                if(nearPinFree&&symPins(s.kind,box,s.rot||0,!!s.flip,s.n).some(q=>Math.hypot(q.x-x,q.y-y)<=12))return false;return true;});
         }
         // 붙을 자리: 부품 핀, 도형 변 가운데, 다른 배선 끝
         const SNAP_PX=16,snapTools=['sym','rect','circle','diamond','elbow','wire'];
         function snapTargets(t,pts){
-            if(t.tool==='sym')return symPins(t.kind,pixelBounds(pts),t.rot||0,!!t.flip);
+            if(t.tool==='sym')return symPins(t.kind,pixelBounds(pts),t.rot||0,!!t.flip,t.n);
             if(WIRES.includes(t.tool)){const r=routePoints(pts[0],pts.at(-1),t.route,t.m,t.da,t.db);return [{x:r[0][0],y:r[0][1],dir:null},{x:r.at(-1)[0],y:r.at(-1)[1],dir:null}];}
             const box=pixelBounds(pts),mx=(box.l+box.r)/2,my=(box.t+box.b)/2;return [{x:box.l,y:my,dir:'l'},{x:box.r,y:my,dir:'r'},{x:mx,y:box.t,dir:'t'},{x:mx,y:box.b,dir:'b'}];
         }
@@ -1967,7 +2004,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             layer.querySelector('[data-yja-ghost]')?.remove();
             if(!ghost||tool!=='sym'||live||!visible||navHeld||!SYMBOLS[symKind])return;
             if(!(ghost.anchor===PAGE_ANCHOR||anchors.has(ghost.anchor)))return;
-            const tmp={id:'ghost',anchor:ghost.anchor,tool:'sym',kind:symKind,rot:symRot,flip:symFlip,color,width,layout:layoutOf(ghost.anchor),points:symPlace(ghost.anchor,ghost.p,symKind)};
+            const tmp={id:'ghost',anchor:ghost.anchor,tool:'sym',kind:symKind,rot:symRot,flip:symFlip,...(symLines(symKind)?{n:symLines(symKind)}:{}),color,width,layout:layoutOf(ghost.anchor),points:symPlace(ghost.anchor,ghost.p,symKind,symRot,symLines(symKind))};
             const node=graphic(tmp,geometry(ghost.anchor));node.setAttribute('data-yja-ghost','');node.setAttribute('opacity','.45');node.setAttribute('pointer-events','none');layer.append(node);
         }
         function ghostMove(e){
@@ -1979,19 +2016,19 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         // 편집 틀(지금 판서 기준)로 옮긴 사본: 전체 판서·판서노트 판서는 지금 크기 기준으로 다시 표현한다(editDown과 같은 방법)
         function inFrame(s,g,cache){if(s.anchor!==PAGE_ANCHOR&&!isBoardId(s.anchor))return s;const old=strokeGeometry(s,cache)||g;return {...s,layout:layoutOf(s.anchor),points:s.points.map(p=>[clamp((old.x+p[0]*old.w-g.x)/g.w),clamp((old.y+p[1]*old.h-g.y)/g.h),p[2]])};}
         const boxN=(s,g)=>{const b=pointBounds(s.points);return {l:b.l*g.w,t:b.t*g.h,r:b.r*g.w,b:b.b*g.h};};
-        const pinsN=(s,g)=>symPins(s.kind,boxN(s,g),s.rot||0,!!s.flip);
+        const pinsN=(s,g)=>symPins(s.kind,boxN(s,g),s.rot||0,!!s.flip,s.n);
         // 움직이는 부품의 핀에 끝이 붙은 배선 찾기(같은 판서 기준, 함께 움직이지 않는 배선)
         function findAttach(parts,g,cache,skip){
             const wires=[],attach=[];
             strokes.forEach(w=>{if(!WIRES.includes(w.tool)||w.anchor!==parts[0]?.anchor||skip.has(w.id)||!matches(w,cache))return;const fw=inFrame(w,g,cache);let hit=false;
-                [0,1].forEach(end=>{const p=fw.points[end],px=[p[0]*g.w,p[1]*g.h];parts.forEach((s,pi)=>{if(s.tool!=='sym')return;pinsN(s,g).forEach((q,qi)=>{if(Math.hypot(q.x-px[0],q.y-px[1])<2.5){attach.push({w:wires.length,end,part:pi,pin:qi});hit=true;}});});});
+                [0,1].forEach(end=>{const p=fw.points[end],px=[p[0]*g.w,p[1]*g.h];parts.forEach((s,pi)=>{if(s.tool!=='sym')return;pinsN(s,g).forEach((q,qi)=>{if(Math.hypot(q.x-px[0],q.y-px[1])<2.5){attach.push({w:wires.length,end,part:pi,pin:qi,id:q.id,dir:q.dir});hit=true;}});});});
                 if(hit)wires.push(fw);});
             return {wires,attach};
         }
-        // 부품이 바뀐 뒤(옮김·회전·반전) 붙어 있던 배선 끝을 새 핀 자리로
+        // 부품이 바뀐 뒤(옮김·회전·반전·줄 수) 붙어 있던 배선 끝을 새 핀 자리로(핀 id로 찾음. 줄 수를 줄여 핀이 없어지면 그 배선 끝은 핀 밖으로 두 칸 물러나 끊긴 채 남음 — 다른 핀이 그 자리로 와도 잘못 이어지지 않게)
         function followPins(wires,attach,parts,g){
             const out=wires.map(w=>({...w,points:w.points.map(p=>p.slice())}));
-            for(const a of attach){const q=pinsN(parts[a.part],g)[a.pin];if(!q)continue;const w=out[a.w];w.points[a.end]=[clamp((q.x)/g.w),clamp((q.y)/g.h),1];if(w.route==='auto')w[a.end?'db':'da']=q.dir;}
+            for(const a of attach){const ps=pinsN(parts[a.part],g),q=a.id!==undefined?ps.find(p=>p.id===a.id):ps[a.pin],w=out[a.w];if(!q){if(a.id!==undefined&&DIRS[a.dir]){const v=DIRS[a.dir],p=w.points[a.end];w.points[a.end]=[clamp(p[0]+v[0]*2*gridU/g.w),clamp(p[1]+v[1]*2*gridU/g.h),1];delete w[a.end?'db':'da'];}continue;}w.points[a.end]=[clamp((q.x)/g.w),clamp((q.y)/g.h),1];if(w.route==='auto')w[a.end?'db':'da']=q.dir;}
             return out;
         }
         // editDown이 부르는 준비: 부품이 있으면 격자에 맞춰 옮기고, 붙은 배선이 따라오게 한다
@@ -2017,6 +2054,16 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             return {...s,rot:((s.rot||0)+1)%4,points:[[x/g.w,y/g.h,1],[Math.min(1,(x+w)/g.w),Math.min(1,(y+h)/g.h),1]]};}
         // 반전: 좌우(부품 기준). 90°·270° 회전 상태에서는 화면 기준 상하가 된다.
         const mirrorPart=s=>({...s,flip:!s.flip});
+        // v69: 줄 수 바꾸기 — 상자 왼쪽 위는 그대로, 같은 배율로 크기만 새 모양에 맞춘다(붙은 배선은 같은 핀 id를 따라감)
+        function setPartN(s,g,n){const S0=symDef(s.kind,s.n),S1=symDef(s.kind,n),b=boxN(s,g),odd=(s.rot||0)%2===1,sc=(b.r-b.l)/(odd?S0.H:S0.W)||gridU/10,w=(odd?S1.H:S1.W)*sc,h=(odd?S1.W:S1.H)*sc;
+            const x=Math.max(0,Math.min(g.w-w,b.l)),y=Math.max(0,Math.min(g.h-h,b.t)),o={...s,points:[[x/g.w,y/g.h,1],[Math.min(1,(x+w)/g.w),Math.min(1,(y+h)/g.h),1]]};delete o.n;if(n)o.n=n;return o;}
+        const linesOf=s=>k=>s.n?.[k]||1;
+        function linesAction(k,delta){
+            const items=selectedItems().filter(s=>s.tool==='sym'&&SYMBOLS[s.kind]?.groups?.[k]);if(!items.length)return;
+            const nextN=s=>{const G=SYMBOLS[s.kind].groups,cur=linesOf(s)(k),v=Math.max(1,Math.min(G[k],cur+delta));return v===cur?null:normN(s.kind,{...(s.n||{}),[k]:v})||0;};
+            if(!items.some(s=>nextN(s)!==null)){status(LINE_NAMES[k]+' 줄: '+(delta>0?'더 늘릴 수 없음':'1줄이 가장 적음'));return;}
+            if(changeParts((s,g)=>{if(!SYMBOLS[s.kind]?.groups?.[k])return s;const n=nextN(s);return n===null?s:setPartN(s,g,n||undefined);}))status(LINE_NAMES[k]+' '+(linesOf(selectedItems().find(s=>s.tool==='sym'&&SYMBOLS[s.kind]?.groups?.[k])||{})(k))+'줄');
+        }
         function rotateAction(){if(['edit','lasso'].includes(tool)&&changeParts(rotatePart))return;symRot=(symRot+1)%4;status('다음에 놓을 부품: '+symRot*90+'° 회전');drawGhost();}
         function mirrorAction(){if(['edit','lasso'].includes(tool)&&changeParts(mirrorPart))return;symFlip=!symFlip;status('다음에 놓을 부품: '+(symFlip?'좌우 반전':'반전 없음'));drawGhost();}
         // 복제(Ctrl+D): 격자 두 칸 오른쪽 아래에 같은 것을 만들고 그것을 고른다
@@ -2073,8 +2120,8 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             if(activeTool==='edit'){editDown(e,anchor);return;}
             if(activeTool==='lasso'){live.lasso=[lassoPoint(e)];live.layout=layoutOf(anchor);live.add=addSelection||e.shiftKey;drawLasso();return;}
             const p=localPoint(e,anchor);live.last=p;live.highlightMode=activeTool==='highlight'?highlightShape:'free';live.start=p;
-            live.s={id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),anchor,tool:activeTool,color,width,...(styleFor(presetKey(activeTool)||lastInk).opacity===undefined?{}:{opacity:styleFor(presetKey(activeTool)||lastInk).opacity}),smooth:activeTool==='pen'&&smooth,layout:layoutOf(anchor),points:['pen','highlight'].includes(activeTool)?[p]:[p,p],...(activeTool==='sym'?{kind:symKind,...(symRot?{rot:symRot}:{}),...(symFlip?{flip:true}:{})}:{}),...(WIRES.includes(activeTool)?{route:'hvh'}:{})};
-            if(activeTool==='sym'){live.s.points=symPlace(anchor,p,symKind);ghost=null;drawGhost();}
+            live.s={id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),anchor,tool:activeTool,color,width,...(styleFor(presetKey(activeTool)||lastInk).opacity===undefined?{}:{opacity:styleFor(presetKey(activeTool)||lastInk).opacity}),smooth:activeTool==='pen'&&smooth,layout:layoutOf(anchor),points:['pen','highlight'].includes(activeTool)?[p]:[p,p],...(activeTool==='sym'?{kind:symKind,...(symRot?{rot:symRot}:{}),...(symFlip?{flip:true}:{}),...(symLines(symKind)?{n:symLines(symKind)}:{})}:{}),...(WIRES.includes(activeTool)?{route:'hvh'}:{})};
+            if(activeTool==='sym'){live.s.points=symPlace(anchor,p,symKind,symRot,symLines(symKind));ghost=null;drawGhost();}
             if(WIRES.includes(activeTool)){const sn=wireSnap(live.s,p);live.s.points=[sn.p,sn.p];live.start=sn.p;live.startDir=sn.dir;}
             scheduleLive();
         }
@@ -2094,7 +2141,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                     s.points=highlightShapePoints({tool:live.highlightMode,points:['line','arrow'].includes(live.highlightMode)&&axisSnap?snapAxis(ends,g.w,g.h):ends},g.w,g.h,s.width);
                 }else if(['pen','highlight'].includes(s.tool)){
                     const last=s.points.at(-1);if(s.points.length<POINT_LIMIT&&(Math.abs(p[0]-last[0])+Math.abs(p[1]-last[1])>1e-7||(!ending&&s.tool==='pen'&&Math.abs(p[2]-last[2])>.01)))s.points.push(p);
-                }else if(s.tool==='sym'){s.points=symPlace(s.anchor,p,s.kind,s.rot||0);}   // v67: 끄는 동안 놓을 자리가 따라옴
+                }else if(s.tool==='sym'){s.points=symPlace(s.anchor,p,s.kind,s.rot||0,s.n);}   // v67: 끄는 동안 놓을 자리가 따라옴
                 else if(WIRES.includes(s.tool)){const sn=wireSnap(s,p),g=geometry(s.anchor);s.points=[live.start,sn.p];
                     // v67: 핀(방향 있는 끝)에 붙으면 핀 방향으로 한 칸 나가서 꺾는 auto 길, 아니면 예전처럼 ㄹ·ㄱ자
                     if(live.startDir||sn.dir){s.route='auto';if(live.startDir)s.da=live.startDir;else delete s.da;if(sn.dir)s.db=sn.dir;else delete s.db;}
@@ -2461,6 +2508,16 @@ const edgeCss = `
 .yja-ui[data-yja-edge-open] .yja-sym-sizes button,.yja-ui .yja-sym-sizes button{flex:1;min-width:0!important;min-height:22px!important;height:auto!important;padding:1px!important;font-size:10px!important}
 .yja-ui[data-yja-edge-open] .yja-sym-cats button,.yja-ui .yja-sym-cats button{flex:1 1 30%;min-width:0!important;min-height:22px!important;height:auto!important;padding:1px 2px!important;font-size:10px!important;font-weight:700!important}
 .yja-ui .yja-sym-group[hidden]{display:none!important}
+.yja-ui .yja-sym-lines{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;margin-top:2px}
+.yja-ui .yja-sym-lines[hidden]{display:none!important}
+.yja-ui .yja-sym-lines .yja-size-label{font-size:10px;color:#d5d7de}
+.yja-ui .yja-line-ctl{display:inline-flex;align-items:center;gap:2px;font-size:10px;color:#f5f5f7}
+.yja-ui .yja-line-ctl b{min-width:16px;text-align:center;font-size:11px}
+.yja-ui[data-yja-edge-open] .yja-line-ctl button,.yja-ui .yja-line-ctl button{min-width:22px!important;width:22px!important;min-height:22px!important;height:22px!important;padding:0!important;font-size:13px!important;line-height:1!important;flex:none!important}
+.yja-ui[data-wide=true] .yja-line-ctl{font-size:11px}
+.yja-note-actions .yja-na-lines{display:inline-flex;align-items:center;gap:2px;font:12px/1.2 system-ui,sans-serif;color:#f5f5f7;padding-left:6px;margin-left:2px;border-left:1px solid #62656d}
+.yja-note-actions .yja-na-lines span{margin-right:2px;white-space:nowrap}
+.yja-note-actions .yja-na-lines button{padding:4px 7px}
 .yja-ui[data-wide=true] .yja-sym-tools{grid-template-columns:repeat(5,minmax(0,1fr))!important}
 .yja-ui[data-wide=true] .yja-sym-cats button{flex:1 1 15%;font-size:11px!important;min-height:26px!important}
 .yja-ui[data-wide=true] .yja-sym-sizes button{font-size:11px!important;min-height:24px!important}
@@ -2618,6 +2675,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'68.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'69.0.0',toggle}),configurable:false});
 toggle();
 })();
