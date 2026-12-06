@@ -146,7 +146,7 @@ const picker = el('input'); picker.type = 'file'; picker.multiple = true; picker
 form.append(attach, input, send, picker); chat.append(el('div', 'yjl-chat-head', '채팅'), log, form);
 const side = el('div', 'yjl-side'); side.append(admin, chat);
 main.append(stage, side); app.append(bar, main, audioBox);
-const sideFit = () => { side.hidden = admin.hidden && chat.hidden; admin.style.maxHeight = chat.hidden ? 'none' : ''; };
+const sideFit = () => { side.hidden = admin.hidden && chat.hidden; admin.style.maxHeight = chat.hidden ? 'none' : ''; if (typeof dockCheck === 'function' && dockPanel) dockCheck(); };
 adminBtn.onclick = () => { const on = admin.hidden; admin.hidden = !on; adminBtn.setAttribute('aria-pressed', String(on)); sideFit(); };
 chatBtn.onclick = () => { const on = chat.hidden; chat.hidden = !on; chatBtn.setAttribute('aria-pressed', String(on)); sideFit(); };
 const setStatus = (t, state) => { status.textContent = t; if (state) dot.dataset.state = state; };
@@ -325,7 +325,7 @@ function teacherLaser() {
     else if (was) { sendObj('ptr', { t: 'laser', off: true }); }   // 끝 신호는 확실히 보낸다
 }
 function viewState() {
-    let w = 0, h = 0, sy = 0; try { w = fwin().innerWidth; h = fwin().innerHeight; sy = Math.round(fwin().scrollY); } catch {}
+    let w = 0, h = 0, sy = 0; try { w = fwin().innerWidth - dockExt; h = fwin().innerHeight; sy = Math.round(fwin().scrollY); } catch {}
     return { t: 'view', path: framePath(), y: Math.round(scrollRatio() * 10000) / 10000, sy, w, h, board: boardOpen() };
 }
 function teacherView(force) {
@@ -416,6 +416,7 @@ followBtn.onclick = () => { follow = true; followBtn.hidden = true; applyView();
 /* ---------- iframe 쪽 바뀔 때 ---------- */
 let scrollTimer = 0, userScrolled = false;
 frame.addEventListener('load', () => {
+    dockObs?.disconnect(); dockObs = null; dockPanel = null; setDockExt(0);   // v66: 새 쪽은 원래 폭에서 시작
     injectEngine();
     try {
         fwin().addEventListener('scroll', () => {
@@ -426,6 +427,7 @@ frame.addEventListener('load', () => {
     } catch {}
 });
 function onEngine() {
+    dockAttach();
     if (role === 'teacher') { lastSnap = null; lastMap = new Map(); lastOrder = ''; teacherView(true); sendObj('ink', fullState() || { t: 'noop' }); }
     else {
         const E = engine(); const b = button('읽기'); if (b) b.click();   // 수강생은 읽기(보기) 모드
@@ -433,6 +435,47 @@ function onEngine() {
         if (!ink || ink.path !== framePath()) sendObj('ctl', { t: 'hello' });
     }
 }
+
+/* ---------- v66: 강사 화면 — 판서 도구함이 교재가 아니라 채팅 칸을 덮는다 ----------
+ * 도구함(교재 화면 iframe 안)이 열리면 iframe을 채팅 칸 폭만큼 오른쪽으로 넓혀 채팅 칸 위에 겹치고,
+ * 교재 쪽에는 같은 폭의 오른쪽 여백을 줘 교재 배치(폭)는 그대로 둔다. 도구함은 채팅 칸 폭에 맞춰 넓게(칸 수를 늘려) 보인다.
+ * 도구함이 닫히면(펼침 애니메이션이 끝난 뒤) 원래대로 돌린다. 채팅·참여자 칸을 닫았거나 도구함 위치가 오른쪽이 아니면 하지 않는다. */
+let dockExt = 0, dockTimer = 0, dockObs = null, dockPanel = null;
+function dockPad(px) {
+    try { const d = fdoc(); if (!d || !d.head) return; let st = d.getElementById('yjl-dock-pad');
+        if (!px) { st?.remove(); return; }
+        if (!st) { st = d.createElement('style'); st.id = 'yjl-dock-pad'; d.head.append(st); }
+        st.textContent = 'html{padding-right:' + px + 'px!important}'; } catch {}
+}
+function setDockExt(px) {
+    px = Math.max(0, Math.round(px)); if (px === dockExt) return; dockExt = px;
+    frame.style.flex = px ? '0 0 calc(100% + ' + px + 'px)' : ''; frame.style.maxWidth = px ? 'none' : '';   // 교재 화면(flex 칸)을 채팅 칸 쪽으로 넓힘
+    frame.style.position = px ? 'relative' : ''; frame.style.zIndex = px ? '4' : '';
+    stage.style.overflow = px ? 'visible' : ''; dockPad(px);
+}
+function dockCheck() {
+    clearTimeout(dockTimer); dockTimer = 0;
+    const p = dockPanel;
+    if (!p || !p.isConnected) { setDockExt(0); return; }
+    const sideW = side.hidden ? 0 : side.getBoundingClientRect().width;
+    const can = role === 'teacher' && sideW >= 160 && (p.dataset.dock || 'right') === 'right';
+    if (can !== (p.dataset.wide === 'true')) p.dataset.wide = String(can);
+    const z = parseFloat(p.style.zoom) || 1;
+    if (can) { const want = Math.max(150, (sideW - 18) / z).toFixed(1) + 'px'; if (p.style.getPropertyValue('--yja-wide-w') !== want) p.style.setProperty('--yja-wide-w', want); }
+    if (!can || p.dataset.yjaEdgeOpen !== 'true') { if (dockExt) dockTimer = setTimeout(() => setDockExt(0), 900); return; }
+    // 도구함 오른쪽 여백(12px × 확대)과 폭만큼, 채팅 칸보다 넓지 않게
+    setDockExt(Math.min(sideW, Math.ceil(p.getBoundingClientRect().width + 12 * z + 6)));
+}
+function dockAttach() {
+    if (role !== 'teacher') return;
+    let p = null; try { p = fdoc()?.querySelector('.yja-ui'); } catch {}
+    if (!p || p === dockPanel) { dockCheck(); return; }
+    dockObs?.disconnect(); dockPanel = p;
+    dockObs = new MutationObserver(() => requestAnimationFrame(dockCheck));
+    dockObs.observe(p, { attributes: true, attributeFilter: ['data-yja-edge-open', 'data-collapsed', 'data-dock', 'style'] });
+    dockCheck();
+}
+addEventListener('resize', () => { if (dockPanel) dockCheck(); });
 
 /* ---------- 음성 ---------- */
 let liveInfo = null, micOn = false, listening = false, hand = false, smicOn = false;
@@ -734,6 +777,7 @@ async function connect() {
     who.textContent = (role === 'teacher' ? '강사 · ' : '수강생 · ') + myName;
     if (role === 'student') { who.title = '이름 바꾸기'; who.style.cursor = 'pointer'; }
     app.dataset.role = role;
+    if (engineReady) dockAttach();
     room = new LK.Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: audioOpts,
         publishDefaults: { dtx: true, red: true, ...(LK.AudioPresets?.speech ? { audioPreset: LK.AudioPresets.speech } : {}) } });
     room.on(LK.RoomEvent.TrackSubscribed, (track, pub, p) => {
