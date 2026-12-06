@@ -286,16 +286,31 @@ function fullState() {
     const p = parseSnap(s);
     return { t: 'sync', path: framePath(), ...p };
 }
+let lastRev = null, lastFull = 0, lastMeta = '';
+/* v70: 엔진의 '바뀜 번호'가 그대로면 건너뛰고(2초마다 한 번은 확인), 바뀌면 획마다 미리 만들어 둔 글자만 비교한다.
+ *      전에는 0.25초마다 판서 전체를 글자로 만들고, 바뀔 때마다 전체를 다시 풀고 묶어 판서가 많으면 화면이 잠깐씩 멈췄다. */
 function teacherTick() {
     const E = engine(); if (!E || !engineReady) return;
-    const s = E.snapshot(); if (!s || s === lastSnap) return;
-    lastSnap = s; const p = parseSnap(s), map = new Map(), put = [];
-    for (const st of p.strokes) { const j = JSON.stringify(st); map.set(st.id, j); if (lastMap.get(st.id) !== j) put.push(st); }
+    const rev = typeof E.rev === 'function' ? E.rev() : null, now = Date.now();
+    if (rev !== null && rev === lastRev && now - lastFull < 2000) return;
+    let meta, boards, activeBoard, gaps, items;
+    if (typeof E.parts === 'function') {
+        const q = E.parts(); if (!q) return;
+        meta = { schema: q.schema, course: q.course, chapter: q.chapter, revision: q.revision }; boards = q.boards; activeBoard = q.activeBoard; gaps = Array.isArray(q.gaps) ? q.gaps : []; items = q.items;
+    } else {
+        const s = E.snapshot(); if (!s) return;
+        if (s === lastSnap) { lastRev = rev; lastFull = now; return; }
+        lastSnap = s; const p = parseSnap(s); ({ meta, boards, activeBoard, gaps } = p); items = p.strokes.map(st => [st.id, JSON.stringify(st)]);
+    }
+    lastRev = rev; lastFull = now;
+    const map = new Map(items), put = [];
+    for (const [id, j] of items) if (lastMap.get(id) !== j) put.push(JSON.parse(j));
     const del = [...lastMap.keys()].filter(id => !map.has(id));
-    const order = p.strokes.map(x => x.id).join(',');
-    const msg = { t: 'diff', path: framePath(), meta: p.meta, boards: p.boards, activeBoard: p.activeBoard, gaps: p.gaps, put, del };
-    if (order !== lastOrder) msg.order = p.strokes.map(x => x.id);
-    lastMap = map; lastOrder = order;
+    const order = items.map(x => x[0]).join(','), metaKey = JSON.stringify([meta, boards, activeBoard, gaps, framePath()]);
+    if (!put.length && !del.length && order === lastOrder && metaKey === lastMeta) return;
+    const msg = { t: 'diff', path: framePath(), meta, boards, activeBoard, gaps, put, del };
+    if (order !== lastOrder) msg.order = items.map(x => x[0]);
+    lastMap = map; lastOrder = order; lastMeta = metaKey;
     sendObj('ink', msg);
 }
 /* 강사가 쓰는 중인 획: 펜을 떼기 전에도 0.08초마다 새 점만 보낸다 */
@@ -428,7 +443,7 @@ frame.addEventListener('load', () => {
 });
 function onEngine() {
     dockAttach();
-    if (role === 'teacher') { lastSnap = null; lastMap = new Map(); lastOrder = ''; teacherView(true); sendObj('ink', fullState() || { t: 'noop' }); }
+    if (role === 'teacher') { lastSnap = null; lastMap = new Map(); lastOrder = ''; lastRev = null; lastMeta = ''; teacherView(true); sendObj('ink', fullState() || { t: 'noop' }); }
     else {
         const E = engine(); const b = button('읽기'); if (b) b.click();   // 수강생은 읽기(보기) 모드
         applyView(); scheduleApply();

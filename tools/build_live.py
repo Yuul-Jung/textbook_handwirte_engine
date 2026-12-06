@@ -20,7 +20,7 @@ rules = [
     ("const serverManaged=!!document.querySelector('#yja-server-config');", "const serverManaged=false;", 1),
     ("        if(serverManaged)window.YJA_SERVER_ENGINE=Object.freeze({",
      "        // 판서 Live: 실시간 수업 연결 창구 (같은 출처의 수업 화면만 사용)\n"
-     "        window.YJA_LIVE_ENGINE=Object.freeze({snapshot:()=>live?null:serializedPayload(),"
+     "        window.YJA_LIVE_ENGINE=Object.freeze({snapshot:()=>live?null:serializedPayload(),rev:()=>dataRev,parts:()=>live?null:{schema:SCHEMA,course,chapter,revision,boards,activeBoard,gaps,items:strokes.map(s=>[s.id,jsonOf(s)])},"
      "restore:o=>{if(live)throw Error('입력 진행 중');const next=validate(o);"
      # 바뀌지 않은 획은 기존 객체를 그대로 써서 화면 요소를 다시 만들지 않는다(휴대폰 깜빡임 방지)
      "const prev=new Map(strokes.map(x=>[x.id,x]));next.strokes=next.strokes.map(x=>{const q=prev.get(x.id);return q&&JSON.stringify(q)===JSON.stringify(x)?q:x;});"
@@ -35,8 +35,8 @@ rules = [
      "            }\n"
      "            // Live strokes mutate points and must not be cached across events.\n            cache.set(s,result);return result;", 1),
     # 강사가 쓰는 중인 획을 수강생 화면에 미리 그리기 (저장·실행 취소 기록에는 남기지 않음)
-    ("for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso','data-yja-ghost'])",
-     "layer.querySelectorAll('[data-yja-remote]').forEach(n=>n.remove());   // 여러 미리보기 획을 한꺼번에 지운다\n            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso','data-yja-ghost'])", 1),
+    ("for(const attr of OVERLAYS)dropOverlay(attr);",
+     "layer.querySelectorAll('[data-yja-remote]').forEach(n=>n.remove());   // 여러 미리보기 획을 한꺼번에 지운다\n            for(const attr of OVERLAYS)dropOverlay(attr);", 1),
     ("if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}",
      "if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}\n"
      "            for(const rp of (remotePreview||[]))if(!keep.has(rp.id)&&matches(rp,cache)){try{const node=graphic(rp,strokeGeometry(rp,cache));node.setAttribute('data-yja-remote','');layer.append(node);}catch{}}", 1),

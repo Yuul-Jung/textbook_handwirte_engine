@@ -387,6 +387,8 @@ function loadCore() {
     const validKind=k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(SYMBOLS,k);
     // v69: 줄 수 n = {a:주소, d:데이터, s:선택} (2 이상만 저장, 없으면 1줄). 부품 모양은 n마다 한 번 만들어 둔다.
     const LINE_NAMES={a:'주소',d:'데이터',s:'선택'},SYM_CACHE=new Map();
+    // v70: 판서 층 맨 뒤에 겹쳐 그리는 것(그리는 중인 획·레이저·선택 틀·올가미·부품 미리보기)
+    const OVERLAYS=['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso','data-yja-ghost','data-yja-remote'];   // remote: 수강생 화면의 강사 획 미리보기
     function normN(kind,n){const G=SYMBOLS[kind]?.groups;if(!G||!n||typeof n!=='object'||Array.isArray(n))return undefined;const o={};for(const k of Object.keys(G))if(Number.isInteger(n[k])&&n[k]>=2&&n[k]<=G[k])o[k]=n[k];return Object.keys(o).length?o:undefined;}
     const validN=(kind,n)=>n===undefined||(!!n&&typeof n==='object'&&!Array.isArray(n)&&Object.keys(n).length>0&&Object.keys(n).every(k=>{const G=SYMBOLS[kind]?.groups;return !!G&&Object.prototype.hasOwnProperty.call(G,k)&&Number.isInteger(n[k])&&n[k]>=2&&n[k]<=G[k];}));
     function symDef(kind,n){const B=SYMBOLS[kind];n=normN(kind,n);if(!B||!n)return B;const key=kind+JSON.stringify(n);let S=SYM_CACHE.get(key);if(!S){S={...B,...B.make(n)};SYM_CACHE.set(key,S);}return S;}
@@ -673,11 +675,12 @@ function loadCore() {
         const historyStore=makeHistory(),{undo,redo}=historyStore;
         let strokes = [], tool = 'select', color = styleFor('pen').color, width = styleFor('pen').width, pressure = true, visible = true, live = null, saveFailed = false, dirty = false;
         // Committed stroke objects are immutable; cache only by object identity.
-        const nodeCache=new Map(), jsonCache=new WeakMap();
+        const nodeCache=new Map(), jsonCache=new WeakMap();let dataRev=0;
+        const jsonOf=s=>{let raw=jsonCache.get(s);if(raw===undefined){raw=JSON.stringify(s);jsonCache.set(s,raw);}return raw;};
         // v60: 부분판서 빈칸 상태
         let gaps=[],gapMetrics=null,xyOffset=[0,0],gapGuide=null;const gapEls=new Map();
         let saveAttempts=0,saveSuccesses=0,lastSaveMs=0;
-        function serializedPayload(){const {strokes:items,...meta}=payload();return JSON.stringify(meta).slice(0,-1)+',"strokes":['+items.map(s=>{let raw=jsonCache.get(s);if(raw===undefined){raw=JSON.stringify(s);jsonCache.set(s,raw);}return raw;}).join(',')+']}';}
+        function serializedPayload(){const {strokes:items,...meta}=payload();return JSON.stringify(meta).slice(0,-1)+',"strokes":['+items.map(jsonOf).join(',')+']}';}
         const layer = svg('svg', { class: 'yja-layer', 'aria-hidden': 'true' });
         if(pageEnabled){
             layer.classList.add('yja-page-layer');document.body.append(layer);anchors.set(PAGE_ANCHOR,layer);
@@ -787,11 +790,11 @@ function loadCore() {
         const sizeBtns=GRID_SIZES.map(([n,name])=>{const b=el('button','',name);b.type='button';b.setAttribute('aria-label','회로 크기 '+name);b.addEventListener('click',()=>{gridU=n;try{localStorage.setItem(GRID_KEY,String(n));}catch{}syncSym();drawGhost();});symSizes.append(b);return [n,b];});
         const symCats=el('div','yja-sym-cats');symGroup.append(symCats);
         const CAT_KEY='yja-circuit-cat';let symCat='gate';try{const v=localStorage.getItem(CAT_KEY);if(SYM_CATS.some(c=>c[0]===v))symCat=v;}catch{}
-        const catGrids=new Map(),catButtons=new Map();
+        const catGrids=new Map(),catButtons=new Map(),symStack=el('div','yja-sym-stack');   // v70: 분류별 부품 칸을 한 자리에 겹침 → 분류를 바꿔도 도구함 높이 그대로
         for(const [c,label] of SYM_CATS){
             const cb=el('button','yja-sym-cat',label);cb.type='button';cb.setAttribute('aria-label','회로 분류 '+label);
             cb.addEventListener('click',()=>{symCat=c;try{localStorage.setItem(CAT_KEY,c);}catch{}syncSym();});symCats.append(cb);catButtons.set(c,cb);
-            const grid=el('div','yja-group yja-sym-group');grid.dataset.cat=c;symGroup.append(grid);catGrids.set(c,grid);
+            const grid=el('div','yja-group yja-sym-group');grid.dataset.cat=c;symStack.append(grid);if(!symStack.isConnected)symGroup.append(symStack);catGrids.set(c,grid);
         }
         for(const [k,S] of Object.entries(SYMBOLS)){
             const b=el('button','yja-sym');b.type='button';b.title=S.name+' · 누르면 미리보기가 따라다니고, 교재를 누르면 놓임 · 다시 누르면 해제';b.setAttribute('aria-label','회로 '+S.name);
@@ -799,7 +802,11 @@ function loadCore() {
             b.append(ic,el('small','',S.short));b.addEventListener('click',()=>{if(tool==='sym'&&symKind===k){setTool(lastInk);return;}symKind=k;setTool('sym');});catGrids.get(S.cat).append(b);symButtons.set(k,b);
         }
         const symLinesRow=el('div','yja-sym-lines');symLinesRow.title='새로 놓을 부품의 줄 수: 버스 한 줄 대신 A0, A1 …처럼 핀을 하나씩';symGroup.append(symLinesRow);
-        syncLines=()=>{const G=tool==='sym'?SYMBOLS[symKind]?.groups:null;symLinesRow.hidden=!G;symLinesRow.replaceChildren();if(!G)return;symLinesRow.append(el('span','yja-size-label','줄 수'));
+        let linesKey=null;
+        // v70: 줄 수 줄은 늘 같은 자리·한 줄 높이로 둔다(줄 수가 없는 부품이면 꺼진 모양) → 부품을 바꿔도 도구함 높이·배율이 그대로
+        syncLines=()=>{const G=tool==='sym'?SYMBOLS[symKind]?.groups:null,lk=G?symKind+JSON.stringify(symNs[symKind]||{}):'';if(lk===linesKey)return;linesKey=lk;symLinesRow.replaceChildren(el('span','yja-size-label','줄 수'));
+            if(!G){symLinesRow.dataset.off='true';symLinesRow.append(el('span','yja-line-none','기억·선택기 부품을 고르면'));return;}
+            delete symLinesRow.dataset.off;
             for(const k of Object.keys(G)){const v=symNs[symKind]?.[k]||1,box=el('span','yja-line-ctl'),minus=el('button','','−'),num=el('b','',String(v)),plus=el('button','','+');minus.type=plus.type='button';
                 minus.setAttribute('aria-label',LINE_NAMES[k]+' 줄 줄이기');plus.setAttribute('aria-label',LINE_NAMES[k]+' 줄 늘리기');minus.disabled=v<=1;plus.disabled=v>=G[k];
                 minus.addEventListener('click',()=>setSymLines(k,-1));plus.addEventListener('click',()=>setSymLines(k,1));box.append(el('span','',LINE_NAMES[k]),minus,num,plus);symLinesRow.append(box);}};
@@ -1104,7 +1111,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         cg.remove();shapeGroup.remove();
         // 배치: 도구 → 취소·복원·숨김 → 색 → 굵기 → 도형 → 회로 → 빠른 펜 → 색 더보기 → 설정·기타 → (복구) → 출력 → 상태
         for(const n of [g,ug,secColor.box,secWidth.box,secShape.box,secSym.box,secPreset.box,secColor2.box,secEtc.box,utilityGroup,recovery,mg,info])ui.append(n);
-        function status(t, w = false) { info.textContent = t; info.dataset.warn = String(w); }
+        function status(t, w = false) { if(info.textContent!==t){info.textContent = t;info.title=t;} info.dataset.warn = String(w); }   // v70: 한 줄 고정(CSS) — 글 길이에 따라 도구함 높이·배율이 바뀌지 않게
         function refreshRecovery(){recovery.hidden=!saveFailed;retry.disabled=storageBlocked;rawBackup.hidden=corruptRaw===null;recoveryText.textContent=storageBlocked?(corruptRaw!==null?'오류 원본 백업 · 정상 JSON 불러오기 가능':'저장 충돌/읽기 오류 · 백업 후 새로고침'):'저장 실패 · 재시도 또는 백업';}
         function payload() { return { schema: SCHEMA, course, chapter, revision, strokes, boards, activeBoard, ...(gaps.length?{gaps}:{}) }; }
         function validate(o) { if (!o || o.schema !== SCHEMA || o.course !== course || o.chapter !== chapter || o.revision !== revision || !Array.isArray(o.strokes) || o.strokes.length > LIMIT)
@@ -1134,7 +1141,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         let storageBlocked = saveFailed;
         if(storageBlocked)syncBoard();
         if(inherited&&!saveFailed)setTimeout(()=>status(`교재가 바뀌어 이전 판의 판서 ${inherited}개를 이어받음 · 바뀐 부분 위 판서는 숨김`),600);
-        function save() { dirty = true; if (storageBlocked) {
+        function save() { dataRev++; dirty = true; if (storageBlocked) {
             saveFailed = true;
             return;
         } const started=globalThis.performance?.now?.()??Date.now();saveAttempts++;try {
@@ -1730,13 +1737,16 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         }
         function selectedItems(){const cache=new Map();return strokes.filter(s=>selected.has(s.id)&&matches(s,cache));}
         function selectionBox(items) {
-            const r=geometry(items[0].anchor),b=pixelBounds(items.flatMap(s=>{const g=strokeGeometry(s)||r;return s.points.map(p=>[g.x+p[0]*g.w,g.y+p[1]*g.h]);})),pad=12+Math.max(...items.map(s=>s.width))/2;
+            // v70: 판서 기준 위치를 한 번만 잰다(고른 것이 많아도 항목마다 교재 전체 위치를 다시 재지 않게)
+            const cache=new Map(),r=geometry(items[0].anchor);let l=Infinity,t=Infinity,R=-Infinity,B=-Infinity,wmax=0;
+            for(const s of items){const g=strokeGeometry(s,cache)||r;if(s.width>wmax)wmax=s.width;for(const p of s.points){const x=g.x+p[0]*g.w,y=g.y+p[1]*g.h;if(x<l)l=x;if(x>R)R=x;if(y<t)t=y;if(y>B)B=y;}}
+            const b={l,t,r:R,b:B},pad=12+wmax/2;
             const box={l:Math.max(r.x,b.l-pad),t:Math.max(r.y,b.t-pad),r:Math.min(r.x+r.w,b.r+pad),b:Math.min(r.y+r.h,b.b+pad),resizable:Math.hypot(b.r-b.l,b.b-b.t)>3};
             if(gapEls.size&&mapped(items[0].anchor)){box.t=toAct(box.t);box.b=toAct(box.b);}return box;
         }
         function handles(b){return [[b.l,b.t],[b.r,b.t],[b.r,b.b],[b.l,b.b]];}
         function drawSelection(){
-            layer.querySelector('[data-yja-selection]')?.remove();
+            dropOverlay('data-yja-selection');
             noteActions?.remove();noteActions=null;
             if(!['edit','lasso'].includes(tool)||!visible||navHeld||!selected.size)return;
             const items=live?.transform?.next||selectedItems();
@@ -1778,7 +1788,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             t.next=transformGroup(t.base,dx,dy,t.pivot,k);if(t.attach?.length)t.wireNext=rubber(t,geometry(t.original[0].anchor));schedule();
         }
         function lassoPoint(e){const r=rectOf(live.anchor),g=geometry(live.anchor),m=mapped(live.anchor),y=g.y+clamp(((m?vClientY(e.clientY):e.clientY)-r.top)/r.height)*r.height;return [g.x+clamp((e.clientX-r.left)/r.width)*r.width,m&&gapEls.size?toAct(y):y];}
-        function drawLasso(){layer.querySelector('[data-yja-lasso]')?.remove();if(!live?.lasso)return;layer.append(svg('polygon',{'data-yja-lasso':'',points:live.lasso.map(p=>p.join(',')).join(' '),fill:'#1764d2','fill-opacity':'.09',stroke:'#1764d2','stroke-width':1.5,'stroke-dasharray':'5 3','pointer-events':'none'}));}
+        function drawLasso(){dropOverlay('data-yja-lasso');if(!live?.lasso)return;layer.append(svg('polygon',{'data-yja-lasso':'',points:live.lasso.map(p=>p.join(',')).join(' '),fill:'#1764d2','fill-opacity':'.09',stroke:'#1764d2','stroke-width':1.5,'stroke-dasharray':'5 3','pointer-events':'none'}));}
         // v51: 편집 도구에서 빈 곳을 끌면 사각형 범위 선택(Shift: 기존 선택에 추가). 선택한 것은 함께 옮기고·크기 바꾸고·Delete로 지운다.
         function startMarquee(e,anchor,add){live.activeTool='lasso';live.marquee=true;const p=lassoPoint(e);live.mstart=p;live.lasso=[p];live.layout=layoutOf(anchor);live.add=add;drawLasso();refresh();}
         function lassoMove(e){if(!live.lasso)return;if(!matches({anchor:live.anchor,layout:live.layout})){finish(false);return;}
@@ -1792,14 +1802,39 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             selected=new Set([...(l.add?prior:[]),...hit].map(s=>s.id));tool='edit';
         }
         function deleteSelection(){finish(false);if(!['edit','lasso'].includes(tool)||!visible||navHeld)return;const items=selectedItems();if(!items.length)return;const ids=new Set(items.map(s=>s.id));selected.clear();commit(strokes.filter(s=>!ids.has(s.id)));}
+        // v70: 그림 하나·조작 하나에서 오류가 나도 판서 전체가 멈추지 않게 — 그 그림만 건너뛰고, 하던 조작은 취소한다
+        function overlayNode(attr){for(let n=layer.lastElementChild;n;n=n.previousElementSibling){if(n.hasAttribute(attr))return n;if(n.hasAttribute('data-stroke')&&!OVERLAYS.some(a=>n.hasAttribute(a)))return null;}return null;}
+        function dropOverlay(attr){overlayNode(attr)?.remove();}
+        let faultShown=0,bakeHint=null;
+        function drawFault(err,s){if(faultShown++<3)console.warn('[판서] 그리지 못한 항목',s?.id,s?.tool,err);status('일부 판서를 그리지 못함(나머지는 그대로)',true);}
+        function recover(err){console.error('[판서] 조작 오류',err);const l=live;live=null;ghost=null;
+            try{if(l&&layer.hasPointerCapture(l.pointer))layer.releasePointerCapture(l.pointer);}catch{}
+            try{dropOverlay('data-yja-live');}catch{}status('조작 중 오류가 나서 그 동작만 취소함',true);schedule();}
+        const safe=fn=>function(...a){try{return fn.apply(this,a);}catch(err){recover(err);}};
         function render() {
             syncPageLayer();updateGaps();const gk=gapKey();
             const cache=new Map(),shown=[],keep=new Set(),previews=new Map([...(live?.transform?.next||[]),...(live?.transform?.wireNext||[]),...(live?.mid?.next?[live.mid.next]:[])].map(s=>[s.id,s]));computeJunctions(cache);layoutHidden=0;
             // Remove only ephemeral overlays; committed SVG nodes survive ordinary edits.
-            for(const attr of ['data-yja-live','data-yja-laser','data-yja-selection','data-yja-lasso','data-yja-ghost'])layer.querySelector('['+attr+']')?.remove();
+            for(const attr of OVERLAYS)dropOverlay(attr);
+            // v70: 고른 것을 옮기는(크기 그대로) 동안에는 다시 그리지 않고 이미 그린 것을 그만큼 밀어 보여 준다 — 판서가 많아도 끊기지 않게
+            //      손을 떼어 확정할 때도 같은 양만큼 민 그림을 그대로 쓴다(bakeHint) — 많이 옮겨도 손 뗄 때 멈칫하지 않게
+            const T=live?.transform,bake=bakeHint;bakeHint=null;let sx=0,sy=0,moving=null;
+            const tfOf=(x,y)=>`translate(${+x.toFixed(2)} ${+y.toFixed(2)})`,setShift=(entry,tf)=>{if(entry.shift!==tf){if(tf)entry.node.setAttribute('transform',tf);else entry.node.removeAttribute('transform');entry.shift=tf;}};
+            if(T&&!T.pivot&&T.next!==T.base&&T.base.length&&T.base[0].points.length){const an=T.original[0].anchor;if(!(mapped(an)&&gapEls.size)){const G=geometry(an),a=T.base[0].points[0],b=T.next[0].points[0];
+                sx=(b[0]-a[0])*G.w;sy=(b[1]-a[1])*G.h;moving=new Set(T.next.map(x=>x.id));}}
             for(const s of strokes){if(!matches(s,cache)){if(!(isBoardId(s.anchor)&&(board.hidden||s.anchor!==activeBoard))&&!isGapId(s.anchor))layoutHidden++;continue;}
-                const item=previews.get(s.id)||s,g=strokeGeometry(item,cache)||geometry(item.anchor),k=JSON.stringify([g.x,g.y,g.w,g.h,mapped(item.anchor)?gk:'',junctionMask.get(s.id)||0]);let entry=nodeCache.get(s.id);
-                if(!entry||entry.item!==item||entry.k!==k){const node=graphic(item,g);if(entry)entry.node.remove();entry={item,k,node};nodeCache.set(s.id,entry);}
+                let entry=nodeCache.get(s.id);
+                if(moving?.has(s.id)&&entry&&entry.item===s){const g0=strokeGeometry(s,cache)||geometry(s.anchor);
+                    if(entry.k===JSON.stringify([g0.x,g0.y,g0.w,g0.h,mapped(s.anchor)?gk:'',junctionMask.get(s.id)||0])){setShift(entry,tfOf((entry.bx||0)+sx,(entry.by||0)+sy));
+                        if(entry.node.style.visibility)entry.node.style.visibility='';shown.push(entry.node);keep.add(s.id);continue;}}
+                const item=previews.get(s.id)||s,g=strokeGeometry(item,cache)||geometry(item.anchor),k=JSON.stringify([g.x,g.y,g.w,g.h,mapped(item.anchor)?gk:'',junctionMask.get(s.id)||0]);
+                // 되돌리기·다시 하기로 방금 옮기기 전/후를 오갈 때도 같은 그림을 밀어서 쓴다(entry.alt)
+                if(entry&&item===s&&entry.item!==s&&entry.k===k&&!(mapped(s.anchor)&&gapEls.size)&&(bake?.from.get(s.id)===entry.item||entry.alt?.item===s)){
+                    if(entry.alt?.item===s){const cur={item:entry.item,bx:entry.bx||0,by:entry.by||0};entry.item=s;entry.bx=entry.alt.bx;entry.by=entry.alt.by;entry.alt=cur;}
+                    else{entry.alt={item:entry.item,bx:entry.bx||0,by:entry.by||0};entry.item=s;entry.bx=(entry.bx||0)+bake.dx;entry.by=(entry.by||0)+bake.dy;}
+                    entry.baked=entry.bx||entry.by?tfOf(entry.bx,entry.by):null;setShift(entry,entry.baked);}
+                else if(!entry||entry.item!==item||entry.k!==k){let node;try{node=graphic(item,g);}catch(err){drawFault(err,s);if(entry){entry.node.remove();nodeCache.delete(s.id);}continue;}if(entry)entry.node.remove();entry={item,k,node};nodeCache.set(s.id,entry);}
+                else setShift(entry,entry.baked||null);
                 const vis=live?.ids.has(s.id)||textDraft?.id===s.id?'hidden':'';if(entry.node.style.visibility!==vis)entry.node.style.visibility=vis;shown.push(entry.node);keep.add(s.id);
             }
             for(const [id,entry] of nodeCache)if(!keep.has(id)){entry.node.remove();nodeCache.delete(id);}
@@ -1808,19 +1843,19 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
                 for(let i=0;i<shown.length;i++){const at=layer.children[i];if(at!==shown[i])layer.insertBefore(shown[i],at||null);}
             }
             if(live?.s&&matches(live.s,cache)){const node=graphic(live.s,strokeGeometry(live.s,cache));node.setAttribute('data-yja-live','');layer.append(node);}
-            drawLaser();drawSelection();drawLasso();drawGhost();refresh();
+            drawLaser();drawSelection();drawLasso();drawGhost();if(!(live?.transform||live?.mid))refresh();   // v70: 끄는 동안에는 도구함 갱신을 쉼
         }
         let raf = 0;
         function schedule() { if (!raf)
-            raf = requestAnimationFrame(() => { raf = 0; render(); }); }
+            raf = requestAnimationFrame(() => { raf = 0; try{render();}catch(err){console.error('[판서] 그리기 오류',err);} }); }
         let liveFrame = 0;
         function scheduleLive() { if (!liveFrame)
-            liveFrame = requestAnimationFrame(() => { liveFrame = 0; layer.querySelector('[data-yja-live]')?.remove(); if (live?.s && matches(live.s)) {
+            liveFrame = requestAnimationFrame(() => { liveFrame = 0; dropOverlay('data-yja-live'); if (live?.s && matches(live.s)) {
                 const g = graphic(live.s);
                 g.setAttribute('data-yja-live', '');
                 layer.append(g);
             } }); }
-        function drawLaser(){layer.querySelector('[data-yja-laser]')?.remove();if(!laserPoint||!visible)return;const r=geometry(laserPoint.anchor),p=laserPoint.point,x=r.x+p[0]*r.w,y0=r.y+p[1]*r.h,y=gapEls.size&&mapped(laserPoint.anchor)?toAct(y0):y0;const g=svg('g',{'data-yja-laser':'','pointer-events':'none'});g.append(svg('circle',{cx:x,cy:y,r:13,fill:'#ff3344',opacity:.22}),svg('circle',{cx:x,cy:y,r:4,fill:'#ff3344'}));layer.append(g);}
+        function drawLaser(){dropOverlay('data-yja-laser');if(!laserPoint||!visible)return;const r=geometry(laserPoint.anchor),p=laserPoint.point,x=r.x+p[0]*r.w,y0=r.y+p[1]*r.h,y=gapEls.size&&mapped(laserPoint.anchor)?toAct(y0):y0;const g=svg('g',{'data-yja-laser':'','pointer-events':'none'});g.append(svg('circle',{cx:x,cy:y,r:13,fill:'#ff3344',opacity:.22}),svg('circle',{cx:x,cy:y,r:4,fill:'#ff3344'}));layer.append(g);}
         function clearLaser(){clearTimeout(laserTimer);laserPoint=null;drawLaser();}
         function setLaser(e,a){clearTimeout(laserTimer);laserPoint={anchor:a,point:localPoint(e,a)};drawLaser();}
         function erase(e,samples=[e]) {
@@ -2001,7 +2036,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         }
         // 부품 미리보기(놓기 전): 펜·마우스를 따라다니며 놓일 자리를 보여 준다
         function drawGhost(){
-            layer.querySelector('[data-yja-ghost]')?.remove();
+            dropOverlay('data-yja-ghost');
             if(!ghost||tool!=='sym'||live||!visible||navHeld||!SYMBOLS[symKind])return;
             if(!(ghost.anchor===PAGE_ANCHOR||anchors.has(ghost.anchor)))return;
             const tmp={id:'ghost',anchor:ghost.anchor,tool:'sym',kind:symKind,rot:symRot,flip:symFlip,...(symLines(symKind)?{n:symLines(symKind)}:{}),color,width,layout:layoutOf(ghost.anchor),points:symPlace(ghost.anchor,ghost.p,symKind,symRot,symLines(symKind))};
@@ -2086,13 +2121,20 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
         function computeJunctions(cache){
             const ws=[];for(const s of strokes)if(WIRES.includes(s.tool)&&matches(s,cache)){const p=xy(s,strokeGeometry(s,cache));ws.push({s,r:routePoints(p[0],p.at(-1),s.route,s.m,s.da,s.db)});}
             const next=new Map(),near=(p,q)=>Math.abs(p[0]-q[0])<1.5&&Math.abs(p[1]-q[1])<1.5;
-            if(ws.length>1)for(const w of ws){let mask=0;
-                [w.r[0],w.r.at(-1)].forEach((e,i)=>{let ends=0,mid=false;
-                    for(const o of ws){if(o===w||o.s.anchor!==w.s.anchor)continue;
-                        if(near(e,o.r[0])||near(e,o.r.at(-1))){ends++;continue;}
-                        for(let k=1;k<o.r.length&&!mid;k++)if(segmentDistance(e[0],e[1],o.r[k-1],o.r[k])<1.5)mid=true;}
-                    if(mid||ends>=2)mask|=1<<i;});
-                if(mask)next.set(w.s.id,mask);}
+            // v70: 배선이 많아도 가볍게 — 배선 선분을 48px 칸에 나눠 두고, 배선 끝이 든 칸의 배선끼리만 비교한다(결과는 전과 같음).
+            if(ws.length>1){
+                const C=48,cells=new Map(),key=(a,x,y)=>a+'|'+Math.floor(x/C)+','+Math.floor(y/C);
+                const put=(i,a,x0,y0,x1,y1)=>{for(let cx=Math.floor((x0-2)/C);cx<=Math.floor((x1+2)/C);cx++)for(let cy=Math.floor((y0-2)/C);cy<=Math.floor((y1+2)/C);cy++){const k=a+'|'+cx+','+cy;let set=cells.get(k);if(!set)cells.set(k,set=new Set());set.add(i);}};
+                ws.forEach((w,i)=>{const r=w.r;if(r.length===1)put(i,w.s.anchor,r[0][0],r[0][1],r[0][0],r[0][1]);
+                    for(let k=1;k<r.length;k++)put(i,w.s.anchor,Math.min(r[k-1][0],r[k][0]),Math.min(r[k-1][1],r[k][1]),Math.max(r[k-1][0],r[k][0]),Math.max(r[k-1][1],r[k][1]));});
+                ws.forEach((w,wi)=>{let mask=0;
+                    [w.r[0],w.r.at(-1)].forEach((e,i)=>{let ends=0,mid=false;const cand=cells.get(key(w.s.anchor,e[0],e[1]));if(!cand)return;
+                        for(const oi of cand){if(oi===wi)continue;const o=ws[oi];
+                            if(near(e,o.r[0])||near(e,o.r.at(-1))){ends++;continue;}
+                            for(let k=1;k<o.r.length&&!mid;k++)if(segmentDistance(e[0],e[1],o.r[k-1],o.r[k])<1.5)mid=true;}
+                        if(mid||ends>=2)mask|=1<<i;});
+                    if(mask)next.set(w.s.id,mask);});
+            }
             junctionMask=next;
         }
         function down(e) {
@@ -2133,7 +2175,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             if(live.activeTool==='edit'){editMove(e);return;}
             if(live.activeTool==='lasso'){lassoMove(e);return;}
             if(!live.s){erase(e,ending?[e]:inputSamples(e));return;}
-            const s=live.s;if(!matches(s)){finish(false);return;}const samples=ending?[e]:inputSamples(e),r=rectOf(s.anchor);
+            const s=live.s;if(!matches(s)){finish(false);return;}const samples=ending||!['pen','highlight'].includes(s.tool)?[e]:inputSamples(e),r=rectOf(s.anchor);   // v70: 부품·배선·도형은 마지막 위치만(붙을 곳 찾기를 점마다 하지 않게)
             for(const q of samples){
                 const p=localPoint(q,s.anchor,live.last?.[2]??null,ending,r,false);
                 if(s.tool==='highlight'&&['line','rect','arrow','circle'].includes(live.highlightMode)){
@@ -2154,7 +2196,7 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             return; const l = live; live = null; if(l.activeTool==='eraser'&&tool!=='eraser')showRing(null,false); if (layer.hasPointerCapture(l.pointer))
             layer.releasePointerCapture(l.pointer); if(l.activeTool==='laser'){if(accept)laserTimer=setTimeout(clearLaser,650);else clearLaser();return;} if (accept) {
             if(l.lasso){completeLasso(l);render();return;}
-            if(l.transform){const cache=new Map(),{original,base,next}=l.transform;if(original.every(s=>matches(s,cache))&&next.some((s,j)=>s.points.some((p,i)=>Math.abs(p[0]-base[j].points[i][0])+Math.abs(p[1]-base[j].points[i][1])>1e-7))){const byId=new Map([...next,...(l.transform.wireNext||[])].map(s=>[s.id,bindPageStroke(s,cache)]));commit(strokes.map(s=>byId.get(s.id)||s));return;}}
+            if(l.transform){const cache=new Map(),{original,base,next}=l.transform;if(original.every(s=>matches(s,cache))&&next.some((s,j)=>s.points.some((p,i)=>Math.abs(p[0]-base[j].points[i][0])+Math.abs(p[1]-base[j].points[i][1])>1e-7))){const byId=new Map([...next,...(l.transform.wireNext||[])].map(s=>[s.id,bindPageStroke(s,cache)]));if(!l.transform.pivot&&base[0]?.points.length){const a=base[0].points[0],b=next[0].points[0],G=geometry(original[0].anchor);bakeHint={dx:(b[0]-a[0])*G.w,dy:(b[1]-a[1])*G.h,from:new Map(next.map((n,j)=>[n.id,original[j]]))};}commit(strokes.map(s=>byId.get(s.id)||s));bakeHint=null;return;}}
             if(l.mid){if(l.mid.next&&matches(l.mid.item)){const c2=new Map();commit(strokes.map(s=>s.id===l.mid.item.id?bindPageStroke(l.mid.next,c2):s));}else render();return;}   // v67: 가운데 선 옮김
             if(l.partClick){setTool('edit');selected=new Set([l.partClick]);drawSelection();refresh();return;}   // v67: 부품을 누르기만 함 → 골라서 편집
             if (l.s) {
@@ -2194,31 +2236,31 @@ button/buttons: ${diagnostic.button}/${diagnostic.buttons}
             }
         } render(); }
         const inputRoot=pageEnabled?document:host;
-        inputRoot.addEventListener('pointerdown',down,true);
+        inputRoot.addEventListener('pointerdown',safe(down),true);
         inputRoot.addEventListener('dblclick',e=>{if(tool!=='edit'||!visible||navHeld||protectedTarget(e)||textDraft)return;const item=textAt(e);if(item){e.preventDefault();e.stopPropagation();openText(e,item.anchor,item);}},true);
         // In pen-only mode mouse targets the real HTML; prevent pen clicks activating links after drawing.
         inputRoot.addEventListener('click',e=>{if(!(pageEnabled&&protectedTarget(e))&&!e.target?.closest?.('.yja-board-nav')&&tool!=='select'&&!navHeld&&visible&&e.pointerType==='pen'&&anchorAt(e)){e.preventDefault();e.stopImmediatePropagation();}},true);
         inputRoot.addEventListener('contextmenu',e=>{if(!(pageEnabled&&protectedTarget(e))&&tool!=='select'&&!navHeld&&visible&&(e.pointerType==='pen'||(barrelErase&&inputMode==='both'&&!e.target?.closest?.('.yja-ui,.yja-board-nav,input,textarea,select,a')&&anchorAt(e))))e.preventDefault();},true);
         inputRoot.addEventListener('auxclick',e=>{if(e.button===1&&tool!=='select'&&visible&&e.pointerType==='pen')e.preventDefault();},true);
-        layer.addEventListener('pointermove', move);
+        layer.addEventListener('pointermove', safe(move));
         inputRoot.addEventListener('pointermove',e=>{
             if(live&&live.pointer===e.pointerId){showRing(e,live.activeTool==='eraser');return;}
             showRing(e,tool==='eraser'&&visible&&!navHeld&&e.pointerType!=='touch'&&!e.target?.closest?.('.yja-ui,.yja-board-nav')&&!!anchorAt(e));
         },{capture:true,passive:true});
         document.addEventListener('pointerleave',()=>showRing(null,false));
-        inputRoot.addEventListener('pointermove',ghostMove,{capture:true,passive:true});   // v67: 부품 미리보기
+        inputRoot.addEventListener('pointermove',safe(ghostMove),{capture:true,passive:true});   // v67: 부품 미리보기
         document.addEventListener('pointerleave',()=>{if(ghost){ghost=null;drawGhost();}});
         addEventListener('blur',()=>showRing(null,false));
-        layer.addEventListener('pointerup', e => { if (live?.pointer === e.pointerId && live.pointerType===e.pointerType) {
+        layer.addEventListener('pointerup', safe(e => { if (live?.pointer === e.pointerId && live.pointerType===e.pointerType) {
             move(e,true);
             finish(true);
-        } });
+        } }));
         // v30: observe accepted pointer events before host handlers can stop bubbling.
         // move() stops propagation; finish() clears live before releasing capture.
         // v65: 이 처리기가 이벤트를 먼저 받아 전파를 멈추므로, 지우개 범위 원도 여기서 마우스를 따라가게 한다(이전에는 누른 자리에 멈춰 있었다).
-        window.addEventListener('pointermove',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType){if(live.activeTool==='eraser')showRing(e,true);move(e);}},true);
-        window.addEventListener('pointerup',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType){move(e,true);finish(true);}},true);
-        window.addEventListener('pointercancel',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType)finish(false);},true);
+        window.addEventListener('pointermove',safe(e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType){if(live.activeTool==='eraser')showRing(e,true);move(e);}}),true);
+        window.addEventListener('pointerup',safe(e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType){move(e,true);finish(true);}}),true);
+        window.addEventListener('pointercancel',safe(e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType)finish(false);}),true);
         layer.addEventListener('pointercancel',e=>{if(live?.pointer===e.pointerId&&live.pointerType===e.pointerType)finish(false);});
         layer.addEventListener('lostpointercapture',e=>{
             if(live?.pointer!==e.pointerId||live.pointerType!==e.pointerType)return;
@@ -2508,12 +2550,17 @@ const edgeCss = `
 .yja-ui[data-yja-edge-open] .yja-sym-sizes button,.yja-ui .yja-sym-sizes button{flex:1;min-width:0!important;min-height:22px!important;height:auto!important;padding:1px!important;font-size:10px!important}
 .yja-ui[data-yja-edge-open] .yja-sym-cats button,.yja-ui .yja-sym-cats button{flex:1 1 30%;min-width:0!important;min-height:22px!important;height:auto!important;padding:1px 2px!important;font-size:10px!important;font-weight:700!important}
 .yja-ui .yja-sym-group[hidden]{display:none!important}
-.yja-ui .yja-sym-lines{display:flex;flex-wrap:wrap;gap:3px 8px;align-items:center;margin-top:2px}
-.yja-ui .yja-sym-lines[hidden]{display:none!important}
+.yja-ui .yja-sym-lines{display:flex;flex-wrap:nowrap;gap:2px 6px;align-items:center;margin-top:2px;height:24px;overflow:hidden;white-space:nowrap}
+.yja-ui .yja-sym-lines[data-off=true]{opacity:.55}
+.yja-ui .yja-line-none{font-size:10px;color:#d5d7de;overflow:hidden;text-overflow:ellipsis}
+.yja-ui .yja-sym-stack{display:grid}
+.yja-ui .yja-sym-stack>.yja-sym-group{grid-area:1/1;align-self:start}
+.yja-ui .yja-sym-stack>.yja-sym-group[hidden]{display:grid!important;visibility:hidden!important;pointer-events:none!important}
+.yja-ui .yja-status{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:normal!important}
 .yja-ui .yja-sym-lines .yja-size-label{font-size:10px;color:#d5d7de}
-.yja-ui .yja-line-ctl{display:inline-flex;align-items:center;gap:2px;font-size:10px;color:#f5f5f7}
-.yja-ui .yja-line-ctl b{min-width:16px;text-align:center;font-size:11px}
-.yja-ui[data-yja-edge-open] .yja-line-ctl button,.yja-ui .yja-line-ctl button{min-width:22px!important;width:22px!important;min-height:22px!important;height:22px!important;padding:0!important;font-size:13px!important;line-height:1!important;flex:none!important}
+.yja-ui .yja-line-ctl{display:inline-flex;align-items:center;gap:1px;font-size:10px;color:#f5f5f7;flex:none}
+.yja-ui .yja-line-ctl b{min-width:14px;text-align:center;font-size:11px}
+.yja-ui[data-yja-edge-open] .yja-line-ctl button,.yja-ui .yja-line-ctl button{min-width:20px!important;width:20px!important;min-height:20px!important;height:20px!important;padding:0!important;font-size:13px!important;line-height:1!important;flex:none!important}
 .yja-ui[data-wide=true] .yja-line-ctl{font-size:11px}
 .yja-note-actions .yja-na-lines{display:inline-flex;align-items:center;gap:2px;font:12px/1.2 system-ui,sans-serif;color:#f5f5f7;padding-left:6px;margin-left:2px;border-left:1px solid #62656d}
 .yja-note-actions .yja-na-lines span{margin-right:2px;white-space:nowrap}
@@ -2601,14 +2648,19 @@ function installEdgeDrawer() {
   // v66: 판서노트·부분판서를 맨 위(도구·이동 줄 바로 아래) 한 줄에 나란히 둔다.
   {const wrap=document.createElement('div');wrap.className='yja-board-top';if(topbar)topbar.after(wrap);else panel.prepend(wrap);for(const btn of [boardBtn,gapBtn])if(btn)wrap.append(btn);}
   let sizing=false;
+  let sizeKey='';
+  const sizeState=()=>[document.documentElement.clientHeight,panel.scrollHeight,panel.clientHeight,panel.style.zoom,panel.dataset.wide,panel.dataset.wideVis,panel.dataset.collapsed,panel.dataset.dock,sizeChoice,side()].join('|');
   function applySize(){
-    if(sizing)return;sizing=true;
+    if(sizing)return;
+    // v70: 높이·내용·폭 설정이 그대로면 다시 재지 않는다(재는 동안 도구함을 여러 번 배치해 무겁다)
+    if(sizeState()===sizeKey)return;
+    sizing=true;
     try{
       for(const b of sizeButtons)b.setAttribute('aria-pressed',String(b.dataset.size===sizeChoice));
       const vertical=side()!=='bottom'&&panel.dataset.collapsed!=='true';
       // v68: 넓은 도구함(판서 Live)은 '화면에 보일 폭'(data-wide-vis, 수업 화면이 채팅 칸 폭으로 줌)을 받아 zoom에 맞춰 CSS 폭을 여기서 정한다.
       //      전에는 수업 화면이 zoom을 보고 폭을 다시 정해, 폭→높이→zoom→폭이 서로 물려 화면 배율 125% 등에서 초당 10번 넘게 떨렸다.
-      const vis=panel.dataset.wide==='true'?parseFloat(panel.dataset.wideVis)||0:0;
+      const prevZ=parseFloat(panel.style.zoom)||1,vis=panel.dataset.wide==='true'?parseFloat(panel.dataset.wideVis)||0:0;
       const setW=zz=>{if(vis)panel.style.setProperty('--yja-wide-w',Math.max(150,vis/zz).toFixed(1)+'px');};
       const setZ=zz=>{panel.style.zoom=String(zz);setW(zz);};
       panel.style.zoom='1';panel.style.maxHeight='';setW(1);
@@ -2624,13 +2676,16 @@ function installEdgeDrawer() {
           else{let lo=0.8,hi=cap;for(let i=0;i<9;i++){const mid=(lo+hi)/2;if(fits(mid))lo=mid;else hi=mid;}z=lo;}
         }
       }
-      z=Math.floor(z*1000)/1000;setZ(z);
+      z=Math.floor(z*1000)/1000;
+      // v70: 커질 여지가 2% 미만이면 지금 배율 그대로(작은 내용 변화에 도구함 전체가 들썩이지 않게). 넘칠 때는 아래에서 줄인다.
+      if(sizeChoice==='auto'&&vertical&&z>prevZ&&z-prevZ<0.02)z=prevZ;
+      setZ(z);
       // zoom은 max-height도 함께 키우므로 화면 밖으로 넘치지 않게 나눠 준다(넘치면 도구함 안에서 스크롤).
       panel.style.maxHeight=side()==='bottom'?'':`calc((100dvh - 8px) / ${z})`;
       // 자동: 확대 뒤에도 넘치면(글꼴·줄바꿈 차이) 넘친 비율만큼 다시 줄인다. 최소 0.8배.
       if(sizeChoice==='auto'&&vertical){for(let i=0;i<3&&panel.scrollHeight>panel.clientHeight+1;i++){z=Math.max(0.8,Math.floor(z*panel.clientHeight/panel.scrollHeight*0.99*1000)/1000);setZ(z);panel.style.maxHeight=`calc((100dvh - 8px) / ${z})`;if(z===0.8)break;}}
       panel.dataset.yjaTextSize=sizeChoice;
-    }finally{sizing=false;}
+    }finally{sizing=false;sizeKey=sizeState();}
   }
   let sizeTimer=0;const sizeSoon=()=>{clearTimeout(sizeTimer);sizeTimer=setTimeout(applySize,60);};
   window.addEventListener('resize',sizeSoon);
@@ -2675,6 +2730,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'69.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'70.0.0',toggle}),configurable:false});
 toggle();
 })();

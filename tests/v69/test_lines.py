@@ -38,7 +38,7 @@ with sync_playwright() as pw:
     lx, ly = p.evaluate("(()=>{const r=document.querySelector('.yja-layer').getBoundingClientRect();return [r.left,r.top]})()")
     def wpts(id):
         return p.evaluate(f"""document.querySelector('.yja-layer [data-stroke="{id}"] polyline').getAttribute('points').trim().split(' ').map(q=>q.split(',').map(Number))""")
-    row = lambda: p.evaluate("(()=>{const r=document.querySelector('.yja-sym-lines');return r&&!r.hidden?r.textContent:null})()")
+    row = lambda: p.evaluate("(()=>{const r=document.querySelector('.yja-sym-lines');return r&&!r.hidden&&r.dataset.off!=='true'?r.textContent:null})()")
 
     # 1) 줄 수 줄: 게이트에는 없고, RAM을 고르면 주소·데이터
     tool('회로 분류 게이트'); tool('회로 AND'); check('AND에는 줄 수 없음', row() is None)
