@@ -461,10 +461,14 @@ function dockCheck() {
     const can = role === 'teacher' && sideW >= 160 && (p.dataset.dock || 'right') === 'right';
     if (can !== (p.dataset.wide === 'true')) p.dataset.wide = String(can);
     const z = parseFloat(p.style.zoom) || 1;
-    if (can) { const want = Math.max(150, (sideW - 18) / z).toFixed(1) + 'px'; if (p.style.getPropertyValue('--yja-wide-w') !== want) p.style.setProperty('--yja-wide-w', want); }
+    // v68: 화면에 보일 폭만 알려 주고, zoom에 맞춘 실제 폭은 판서 엔진이 정한다(서로 물려 떨리지 않게).
+    if (can) { const vis = (sideW - 18).toFixed(1); if (p.dataset.wideVis !== vis) p.dataset.wideVis = vis; }
     if (!can || p.dataset.yjaEdgeOpen !== 'true') { if (dockExt) dockTimer = setTimeout(() => setDockExt(0), 900); return; }
-    // 도구함 오른쪽 여백(12px × 확대)과 폭만큼, 채팅 칸보다 넓지 않게
-    setDockExt(Math.min(sideW, Math.ceil(p.getBoundingClientRect().width + 12 * z + 6)));
+    // 펼친 도구함은 채팅 칸 폭 그대로 덮는다(zoom이 조금 바뀌어도 교재 칸 폭이 1px씩 오가지 않게).
+    // 접힌 도구함만 실제 폭(오른쪽 여백 12px × 확대 포함)을 쓰고, 4px 이내 변화는 무시한다.
+    const want = p.dataset.collapsed === 'true' ? Math.min(sideW, Math.ceil(p.getBoundingClientRect().width + 12 * z + 6)) : Math.round(sideW);
+    if (dockExt && Math.abs(want - dockExt) <= 4) return;
+    setDockExt(want);
 }
 function dockAttach() {
     if (role !== 'teacher') return;

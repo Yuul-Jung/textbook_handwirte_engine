@@ -2549,22 +2549,36 @@ function installEdgeDrawer() {
     try{
       for(const b of sizeButtons)b.setAttribute('aria-pressed',String(b.dataset.size===sizeChoice));
       const vertical=side()!=='bottom'&&panel.dataset.collapsed!=='true';
-      panel.style.zoom='1';panel.style.maxHeight='';
+      // v68: 넓은 도구함(판서 Live)은 '화면에 보일 폭'(data-wide-vis, 수업 화면이 채팅 칸 폭으로 줌)을 받아 zoom에 맞춰 CSS 폭을 여기서 정한다.
+      //      전에는 수업 화면이 zoom을 보고 폭을 다시 정해, 폭→높이→zoom→폭이 서로 물려 화면 배율 125% 등에서 초당 10번 넘게 떨렸다.
+      const vis=panel.dataset.wide==='true'?parseFloat(panel.dataset.wideVis)||0:0;
+      const setW=zz=>{if(vis)panel.style.setProperty('--yja-wide-w',Math.max(150,vis/zz).toFixed(1)+'px');};
+      const setZ=zz=>{panel.style.zoom=String(zz);setW(zz);};
+      panel.style.zoom='1';panel.style.maxHeight='';setW(1);
       let z=1;
       if(sizeChoice!=='auto')z=Number(sizeChoice)/BASE;
-      else if(vertical){const natural=panel.scrollHeight,avail=document.documentElement.clientHeight-8;if(natural>0)z=Math.max(0.8,Math.min(panel.dataset.wide==='true'?1:1.35,avail/natural));}   // v66: 칸을 접어 짧아져도 지나치게 커지지 않게 최대 1.35배(넓은 도구함은 1배)
-      z=Math.round(z*1000)/1000;panel.style.zoom=String(z);
+      else if(vertical){
+        const avail=document.documentElement.clientHeight-8,cap=panel.dataset.wide==='true'?1:1.35;   // v66: 칸을 접어 짧아져도 지나치게 커지지 않게 최대 1.35배(넓은 도구함은 1배)
+        if(!vis){const natural=panel.scrollHeight;if(natural>0)z=Math.max(0.8,Math.min(cap,avail/natural));}
+        else{
+          // 폭이 zoom에 따라 바뀌므로(폭 = 보일 폭 / zoom) 한 번 계산으로는 오락가락할 수 있다 → 들어가는 가장 큰 zoom을 반씩 좁혀 찾는다(늘 같은 답).
+          const fits=zz=>{setW(zz);const n=panel.scrollHeight;return n<=0||n*zz<=avail;};
+          if(fits(cap))z=cap;else if(!fits(0.8))z=0.8;
+          else{let lo=0.8,hi=cap;for(let i=0;i<9;i++){const mid=(lo+hi)/2;if(fits(mid))lo=mid;else hi=mid;}z=lo;}
+        }
+      }
+      z=Math.floor(z*1000)/1000;setZ(z);
       // zoom은 max-height도 함께 키우므로 화면 밖으로 넘치지 않게 나눠 준다(넘치면 도구함 안에서 스크롤).
       panel.style.maxHeight=side()==='bottom'?'':`calc((100dvh - 8px) / ${z})`;
       // 자동: 확대 뒤에도 넘치면(글꼴·줄바꿈 차이) 넘친 비율만큼 다시 줄인다. 최소 0.8배.
-      if(sizeChoice==='auto'&&vertical){for(let i=0;i<3&&panel.scrollHeight>panel.clientHeight+1;i++){z=Math.max(0.8,Math.round(z*panel.clientHeight/panel.scrollHeight*0.99*1000)/1000);panel.style.zoom=String(z);panel.style.maxHeight=`calc((100dvh - 8px) / ${z})`;if(z===0.8)break;}}
+      if(sizeChoice==='auto'&&vertical){for(let i=0;i<3&&panel.scrollHeight>panel.clientHeight+1;i++){z=Math.max(0.8,Math.floor(z*panel.clientHeight/panel.scrollHeight*0.99*1000)/1000);setZ(z);panel.style.maxHeight=`calc((100dvh - 8px) / ${z})`;if(z===0.8)break;}}
       panel.dataset.yjaTextSize=sizeChoice;
     }finally{sizing=false;}
   }
   let sizeTimer=0;const sizeSoon=()=>{clearTimeout(sizeTimer);sizeTimer=setTimeout(applySize,60);};
   window.addEventListener('resize',sizeSoon);
   panel.addEventListener('click',e=>{if(!sizeRow.contains(e.target))sizeSoon();});
-  new MutationObserver(sizeSoon).observe(panel,{attributes:true,attributeFilter:['data-dock','data-collapsed','data-compact','data-wide']});
+  new MutationObserver(sizeSoon).observe(panel,{attributes:true,attributeFilter:['data-dock','data-collapsed','data-compact','data-wide','data-wide-vis']});
   applySize();
   return {enable(value){enabled=value;held=null;last=null;keyboard=false;tab.hidden=!value;setOpen(false);if(value)sizeSoon();}};
 }
@@ -2604,6 +2618,6 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   toggle();
 }, true);
-Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'67.0.0',toggle}),configurable:false});
+Object.defineProperty(window, '__YJA_BOOKMARK_V1', {value: Object.freeze({version:'68.0.0',toggle}),configurable:false});
 toggle();
 })();
