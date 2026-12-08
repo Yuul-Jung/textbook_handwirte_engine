@@ -466,7 +466,14 @@ function setDockExt(px) {
     px = Math.max(0, Math.round(px)); if (px === dockExt) return; dockExt = px;
     frame.style.flex = px ? '0 0 calc(100% + ' + px + 'px)' : ''; frame.style.maxWidth = px ? 'none' : '';   // 교재 화면(flex 칸)을 채팅 칸 쪽으로 넓힘
     frame.style.position = px ? 'relative' : ''; frame.style.zIndex = px ? '4' : '';
-    stage.style.overflow = px ? 'visible' : ''; dockPad(px);
+    stage.style.overflow = px ? 'visible' : ''; dockPad(px); dockClip();
+}
+/* v71: 넓힌 교재 화면이 채팅 입력 줄(아래)까지 덮으면 채팅에 글을 쓰거나 붙여 넣을 수 없었다.
+ * 덮는 부분에서 입력 줄 높이만큼은 잘라 내(clip-path) 그 아래 채팅 입력 줄을 그대로 누를 수 있게 한다. */
+let dockBottom = 0;
+function dockClip() {
+    const b = dockExt && !chat.hidden ? dockBottom : 0;
+    frame.style.clipPath = b ? 'polygon(0 0,100% 0,100% calc(100% - ' + b + 'px),calc(100% - ' + dockExt + 'px) calc(100% - ' + b + 'px),calc(100% - ' + dockExt + 'px) 100%,0 100%)' : '';
 }
 function dockCheck() {
     clearTimeout(dockTimer); dockTimer = 0;
@@ -477,7 +484,10 @@ function dockCheck() {
     if (can !== (p.dataset.wide === 'true')) p.dataset.wide = String(can);
     const z = parseFloat(p.style.zoom) || 1;
     // v68: 화면에 보일 폭만 알려 주고, zoom에 맞춘 실제 폭은 판서 엔진이 정한다(서로 물려 떨리지 않게).
-    if (can) { const vis = (sideW - 18).toFixed(1); if (p.dataset.wideVis !== vis) p.dataset.wideVis = vis; }
+    if (can) { const vis = (sideW - 18).toFixed(1); if (p.dataset.wideVis !== vis) p.dataset.wideVis = vis;
+        // v71: 도구함은 채팅 입력 줄 위에서 끝난다(입력 줄 높이 + 여유 6px)
+        const fb = chat.hidden ? 0 : Math.ceil(form.getBoundingClientRect().height + 6); const fbs = String(fb);
+        if (p.dataset.wideBottom !== fbs) p.dataset.wideBottom = fbs; if (fb !== dockBottom) { dockBottom = fb; dockClip(); } }
     if (!can || p.dataset.yjaEdgeOpen !== 'true') { if (dockExt) dockTimer = setTimeout(() => setDockExt(0), 900); return; }
     // 펼친 도구함은 채팅 칸 폭 그대로 덮는다(zoom이 조금 바뀌어도 교재 칸 폭이 1px씩 오가지 않게).
     // 접힌 도구함만 실제 폭(오른쪽 여백 12px × 확대 포함)을 쓰고, 4px 이내 변화는 무시한다.

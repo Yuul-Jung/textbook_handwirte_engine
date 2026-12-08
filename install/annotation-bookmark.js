@@ -689,7 +689,9 @@ function loadCore() {
         ui.dataset.yjaEdgeOpen = 'false'; // initial mount is hidden, not a closing animation
         ui.setAttribute('role', 'group');
         ui.setAttribute('aria-label', '교재 판서 도구');
-        ui.dataset.dock = innerWidth <= 860 ? 'bottom' : 'right';
+        // v71: 기본 위치는 '위쪽'(얇은 가로 줄). 고른 위치는 이 브라우저에 기억한다(yja-ui-dock).
+        const DOCK_KEY='yja-ui-dock';let savedDock='';try{savedDock=localStorage.getItem(DOCK_KEY)||'';}catch{}
+        ui.dataset.dock = ['top','right','left','bottom'].includes(savedDock) ? savedDock : innerWidth <= 860 ? 'bottom' : 'top';
         document.body.append(ui);
         // 포인터로 도구를 선택한 경우에만 포커스를 해제하여 Space 탐색을 바로 사용한다.
         // 키보드로 도구를 선택한 경우에는 초점을 유지한다.
@@ -717,7 +719,7 @@ function loadCore() {
         let drag=null;
         function place(x,y){ui.dataset.dock='float';dock.value='float';const r=ui.getBoundingClientRect();ui.style.left=Math.max(0,Math.min(innerWidth-r.width,x))+'px';ui.style.top=Math.max(0,Math.min(window.innerHeight-r.height,y))+'px';}
         function fitFloat(){if(ui.dataset.dock==='float'){const r=ui.getBoundingClientRect();place(r.left,r.top);}}
-        function setDock(v){drag=null;ui.style.left='';ui.style.top='';ui.dataset.dock=v;dock.value=v;}
+        function setDock(v){drag=null;ui.style.left='';ui.style.top='';ui.dataset.dock=v;dock.value=v;if(v!=='float')try{localStorage.setItem(DOCK_KEY,v);}catch{}}
         // v28: the existing grip is also a keyboard movement handle.
         grip.addEventListener('keydown',e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d||e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;e.preventDefault();const r=ui.getBoundingClientRect(),step=e.shiftKey?48:12;place(r.left+d[0]*step,r.top+d[1]*step);});
         grip.addEventListener('pointerdown',e=>{if(e.button!==0)return;const r=ui.getBoundingClientRect();drag={id:e.pointerId,dx:e.clientX-r.left,dy:e.clientY-r.top};grip.setPointerCapture(e.pointerId);e.preventDefault();});
@@ -928,7 +930,7 @@ const b=el('button','',String(n));b.type='button';b.setAttribute('aria-label','�
         for(const [k,t] of [...Object.entries(shortcuts),...Object.entries(shapeShortcuts)]){const b=buttons.get(t==='auto'?'autoShape':t);b.setAttribute('aria-keyshortcuts',k.toUpperCase());b.title+=' · '+k.toUpperCase()+' 키';}
         const dock = el('select');
         dock.setAttribute('aria-label', '도구 위치');
-        for (const [v, t] of [['right', '오른쪽'], ['left', '왼쪽'], ['bottom', '아래쪽'], ['float','자유 이동']]) {
+        for (const [v, t] of [['top', '위쪽'], ['right', '오른쪽'], ['left', '왼쪽'], ['bottom', '아래쪽'], ['float','자유 이동']]) {
             const o = el('option', '', t);
             o.value = v;if(v==='float')o.disabled=true;
             dock.append(o);
@@ -2568,6 +2570,56 @@ const edgeCss = `
 .yja-ui[data-wide=true] .yja-sym-tools{grid-template-columns:repeat(5,minmax(0,1fr))!important}
 .yja-ui[data-wide=true] .yja-sym-cats button{flex:1 1 15%;font-size:11px!important;min-height:26px!important}
 .yja-ui[data-wide=true] .yja-sym-sizes button{font-size:11px!important;min-height:24px!important}
+/* v71: 위쪽 도구함 — 화면 맨 위 가운데의 얇은 가로 줄. 자주 쓰는 도구·색은 줄에 바로, 나머지 칸은 이름을 누르면 아래로 펼쳐짐 */
+.yja-ui.yja-ui.yja-ui[data-dock=top]{top:0!important;bottom:auto!important;left:50%!important;right:auto!important;transform:translateX(-50%)!important;width:max-content!important;max-width:calc(100vw - 8px)!important;max-height:none!important;overflow:visible!important;display:flex!important;flex-wrap:wrap;align-items:center;justify-content:center;gap:3px!important;padding:3px 6px!important;border-radius:0 0 10px 10px!important;border-top:0!important;scrollbar-gutter:auto}
+.yja-ui[data-yja-edge-open="false"][data-dock="top"]{translate:0 calc(-100% - 16px)}
+.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-topbar,.yja-board-top,.yja-tool-grid,.yja-history-group,.yja-sec,.yja-sec-body,.yja-swatches,.yja-utility-group,.yja-action-group){display:flex!important;flex-wrap:nowrap;align-items:center;gap:2px!important;width:auto!important;grid-template-columns:none!important;border:0!important;padding:0!important;margin:0!important;position:static;background:none}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-topbar{order:0}
+.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-board-top,.yja-tool-grid,.yja-history-group,.yja-sec,.yja-utility-group,.yja-action-group){border-left:1px solid #51545b!important;padding-left:4px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-topbar :is(.yja-grip,.yja-mode-readout){display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button{min-height:0!important;min-width:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-topbar button,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin{height:32px!important;padding:0 5px!important;font-size:11px!important;display:flex!important;align-items:center;gap:3px}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-topbar button[aria-label="판서 도구"] small{display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-group:empty{display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button{height:32px!important;min-height:32px!important;padding:0 6px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button small{font-size:12px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-tool-grid,.yja-history-group,.yja-action-group,.yja-utility-group) button{width:31px!important;height:32px!important;min-height:32px!important;max-height:32px!important;padding:1px!important;display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-tool-grid,.yja-history-group,.yja-action-group,.yja-utility-group) button svg{display:block!important;width:14px!important;height:14px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-tool-grid,.yja-history-group,.yja-action-group,.yja-utility-group) button small{font-size:9px!important;line-height:1.05!important;white-space:nowrap!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec{position:relative!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head{width:auto!important;height:32px!important;min-height:32px!important;padding:0 4px!important;gap:3px!important;border:1px solid #526479!important;border-radius:6px!important;background:#26374a!important;font-size:10.5px!important;white-space:nowrap}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head::after{border-top:5px solid currentColor!important;border-bottom:0!important;border-left:4px solid transparent!important;border-right:4px solid transparent!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-head{background:#dbeafe!important;color:#142e50!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-sec-head{display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-sec-body{display:flex!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button{width:23px!important;height:23px!important;min-height:24px!important;padding:0!important;margin:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches i{width:13px!important;height:13px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color]) .yja-sec-body{display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body{display:grid!important;position:absolute!important;top:calc(100% + 7px)!important;left:0;z-index:3;width:300px!important;max-height:min(70vh,560px);overflow:auto;gap:4px!important;padding:6px!important;background:#182535!important;border:1px solid #526479!important;border-radius:10px!important;box-shadow:0 8px 24px #0006}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=sym][data-pop=true] .yja-sec-body{width:360px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:is([data-sec=preset],[data-sec=color2],[data-sec=etc])[data-pop=true] .yja-sec-body{left:auto;right:0}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-body .yja-swatches{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:3px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-body .yja-swatches button{width:auto!important;height:30px!important;margin:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-widths{display:grid!important;grid-template-columns:repeat(9,minmax(0,1fr))!important;gap:2px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-widths button{height:30px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-erasers{display:flex!important;gap:4px;justify-content:center}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] :is(.yja-shape-grid,.yja-sym-group,.yja-sym-tools){display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:2px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sym-group[hidden]{display:grid!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-presets{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] :is(.yja-etc-group,.yja-more){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] :is(.yja-etc-group,.yja-more) button{min-height:30px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-status{position:absolute!important;top:100%;left:50%;transform:translateX(-50%);max-width:90%;font-size:11px!important;margin:3px 0 0!important;padding:1px 8px!important;background:#182535e6;border-radius:6px;pointer-events:none}
+.yja-edge-tab[data-dock=top][aria-expanded=true]{display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-status:is(:empty,:not([data-warn=true])){display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top][data-collapsed=true] > :not(.yja-topbar){display:none!important}
+.yja-edge-tab[data-dock="top"]{top:0;bottom:auto;right:auto;left:50%;transform:translateX(-50%);width:76px;height:10px;border-radius:0 0 5px 5px}
+.yja-edge-tab[data-dock="top"]::after{inset:3px 27px}
+/* v71: 고정 단추 */
+.yja-ui .yja-pin{font-size:11px}
+.yja-ui .yja-pin::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;margin-right:3px;vertical-align:middle}
+.yja-ui .yja-pin[aria-pressed=true]::before{background:#f59e0b;border-color:#f59e0b}
+.yja-ui[data-yja-edge-open] .yja-pin[aria-pressed=true]{color:#3a2400!important;background:#fde68a!important;border-color:#f59e0b!important}
+.yja-ui:not([data-dock=top]) .yja-topbar .yja-pin{grid-column:1/-1}
 @media print{.yja-edge-tab,.yja-text-dialog{display:none!important}}
 `;
 let edgeDrawer = null;
@@ -2579,8 +2631,33 @@ function installEdgeDrawer() {
   tab.setAttribute('aria-label','판서 도구 펼치기'); tab.setAttribute('aria-expanded','false');
   document.body.append(tab);
   let enabled = false, open = false, timer = 0, last = null, keyboard = false, held = null;
+  // v71: 고정 단추 — 누르면 도구함이 저절로 숨지 않고 계속 펼쳐져 있다(이 브라우저에 기억, yja-ui-pin).
+  const PIN_KEY='yja-ui-pin';let pinned=false;try{pinned=localStorage.getItem(PIN_KEY)==='1';}catch{}
+  const pinBtn=document.createElement('button');pinBtn.type='button';pinBtn.className='yja-pin';pinBtn.textContent='고정';
+  const pinSync=()=>{pinBtn.setAttribute('aria-pressed',String(pinned));pinBtn.setAttribute('aria-label',pinned?'도구함 고정 풀기':'도구함 고정');pinBtn.title=pinned?'고정됨 · 누르면 다시 저절로 숨김':'누르면 도구함이 숨지 않고 계속 보임';panel.dataset.pinned=String(pinned);};
+  pinBtn.addEventListener('click',()=>{pinned=!pinned;try{localStorage.setItem(PIN_KEY,pinned?'1':'0');}catch{}pinSync();if(pinned){clear();setOpen(true);}else later();});
+  panel.querySelector('.yja-topbar')?.append(pinBtn);pinSync();
+  // v71: 위쪽 도구함 — 한 줄로 얇게. 칸(굵기·도형·회로·빠른 펜·색 더보기·설정)은 이름을 누르면 아래로 펼쳐지는 작은 창(data-pop).
+  //      한 번에 하나만 열고, 도구함 밖을 누르거나 Esc를 누르면 닫는다. 굵기·도형·빠른 펜·회로 부품은 고르면 바로 닫는다.
+  const isTop=()=>panel.dataset.dock==='top';
+  const pops=()=>[...panel.querySelectorAll('.yja-sec[data-pop=true]')];
+  // 작은 창이 화면 밖으로 나가면 안쪽으로 민다
+  const fitPop=box=>{const bd=box.querySelector('.yja-sec-body');if(!bd)return;bd.style.removeProperty('margin-left');const z=parseFloat(panel.style.zoom)||1,r=bd.getBoundingClientRect(),w=document.documentElement.clientWidth;let d=0;if(r.right>w-4)d=w-4-r.right;if(r.left+d<4)d=4-r.left;if(d)bd.style.setProperty('margin-left',(d/z).toFixed(1)+'px','important');};
+  const closePops=except=>{for(const b of pops())if(b!==except)b.dataset.pop='false';};
+  panel.addEventListener('click',e=>{
+    if(!isTop())return;
+    const head=e.target.closest?.('.yja-sec-head');
+    if(head&&panel.contains(head)){const box=head.closest('.yja-sec');if(box.dataset.sec==='color')return;
+      e.stopPropagation();const on=box.dataset.pop!=='true';closePops(box);box.dataset.pop=String(on);if(on)fitPop(box);return;}
+    const box=e.target.closest?.('.yja-sec[data-pop=true]');
+    if(box&&((['width','shape','preset'].includes(box.dataset.sec)&&e.target.closest('button'))||e.target.closest('button.yja-sym')||e.target.closest('.yja-sym-tools button')))setTimeout(()=>{box.dataset.pop='false';},120);
+  },true);
+  // 밖을 누르면 닫기만 한다(그 누름으로 교재에 점이 찍히지 않게)
+  window.addEventListener('pointerdown',e=>{if(isTop()&&pops().length&&!pops().some(b=>b.contains(e.target))&&!e.target.closest?.('.yja-sec-head')){closePops();if(!panel.contains(e.target)){e.preventDefault();e.stopPropagation();}}},true);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&pops().length){e.preventDefault();closePops();}},true);
+  new MutationObserver(()=>{if(!isTop())closePops();}).observe(panel,{attributes:true,attributeFilter:['data-dock']});
   const clear = () => { clearTimeout(timer); timer = 0; };
-  const side = () => panel.dataset.dock === 'left' ? 'left' : panel.dataset.dock === 'bottom' ? 'bottom' : 'right';
+  const side = () => ['left','bottom','top'].includes(panel.dataset.dock) ? panel.dataset.dock : 'right';
   const sync = () => { tab.dataset.dock = side(); };
   const contains = target => !!target && (panel.contains(target) || tab.contains(target));
   const focusHeld = () => (keyboard || document.activeElement?.matches?.('.yja-custom-color input')) && contains(document.activeElement) && document.activeElement !== tab;
@@ -2595,9 +2672,11 @@ function installEdgeDrawer() {
     const w=document.documentElement.clientWidth,h=document.documentElement.clientHeight;
     if (side()==='left') return e.clientX <= 10;
     if (side()==='bottom') return e.clientY >= h-10;
+    if (side()==='top') return e.clientY <= 10;
     return e.clientX >= w-10;
   }
   function later() {
+    if (pinned) return;   // v71: 고정하면 저절로 숨지 않는다
     if (!enabled || !open || timer || held!==null || focusHeld()) return;
     timer = setTimeout(() => {
       timer=0;
@@ -2649,7 +2728,7 @@ function installEdgeDrawer() {
   {const wrap=document.createElement('div');wrap.className='yja-board-top';if(topbar)topbar.after(wrap);else panel.prepend(wrap);for(const btn of [boardBtn,gapBtn])if(btn)wrap.append(btn);}
   let sizing=false;
   let sizeKey='';
-  const sizeState=()=>[document.documentElement.clientHeight,panel.scrollHeight,panel.clientHeight,panel.style.zoom,panel.dataset.wide,panel.dataset.wideVis,panel.dataset.collapsed,panel.dataset.dock,sizeChoice,side()].join('|');
+  const sizeState=()=>[document.documentElement.clientHeight,panel.scrollHeight,panel.clientHeight,panel.style.zoom,panel.dataset.wide,panel.dataset.wideVis,panel.dataset.wideBottom,panel.dataset.collapsed,panel.dataset.dock,sizeChoice,side()].join('|');
   function applySize(){
     if(sizing)return;
     // v70: 높이·내용·폭 설정이 그대로면 다시 재지 않는다(재는 동안 도구함을 여러 번 배치해 무겁다)
@@ -2657,17 +2736,19 @@ function installEdgeDrawer() {
     sizing=true;
     try{
       for(const b of sizeButtons)b.setAttribute('aria-pressed',String(b.dataset.size===sizeChoice));
-      const vertical=side()!=='bottom'&&panel.dataset.collapsed!=='true';
+      const flat=side()==='bottom'||side()==='top',vertical=!flat&&panel.dataset.collapsed!=='true';
       // v68: 넓은 도구함(판서 Live)은 '화면에 보일 폭'(data-wide-vis, 수업 화면이 채팅 칸 폭으로 줌)을 받아 zoom에 맞춰 CSS 폭을 여기서 정한다.
       //      전에는 수업 화면이 zoom을 보고 폭을 다시 정해, 폭→높이→zoom→폭이 서로 물려 화면 배율 125% 등에서 초당 10번 넘게 떨렸다.
       const prevZ=parseFloat(panel.style.zoom)||1,vis=panel.dataset.wide==='true'?parseFloat(panel.dataset.wideVis)||0:0;
+      // v71: 판서 Live 넓은 도구함은 채팅 입력 칸(아래)을 덮지 않도록 그 높이(data-wide-bottom)만큼 짧게 둔다.
+      const wb=vis?Math.max(0,parseFloat(panel.dataset.wideBottom)||0):0;
       const setW=zz=>{if(vis)panel.style.setProperty('--yja-wide-w',Math.max(150,vis/zz).toFixed(1)+'px');};
       const setZ=zz=>{panel.style.zoom=String(zz);setW(zz);};
       panel.style.zoom='1';panel.style.maxHeight='';setW(1);
       let z=1;
       if(sizeChoice!=='auto')z=Number(sizeChoice)/BASE;
       else if(vertical){
-        const avail=document.documentElement.clientHeight-8,cap=panel.dataset.wide==='true'?1:1.35;   // v66: 칸을 접어 짧아져도 지나치게 커지지 않게 최대 1.35배(넓은 도구함은 1배)
+        const avail=document.documentElement.clientHeight-8-wb,cap=panel.dataset.wide==='true'?1:1.35;   // v66: 칸을 접어 짧아져도 지나치게 커지지 않게 최대 1.35배(넓은 도구함은 1배)
         if(!vis){const natural=panel.scrollHeight;if(natural>0)z=Math.max(0.8,Math.min(cap,avail/natural));}
         else{
           // 폭이 zoom에 따라 바뀌므로(폭 = 보일 폭 / zoom) 한 번 계산으로는 오락가락할 수 있다 → 들어가는 가장 큰 zoom을 반씩 좁혀 찾는다(늘 같은 답).
@@ -2681,18 +2762,18 @@ function installEdgeDrawer() {
       if(sizeChoice==='auto'&&vertical&&z>prevZ&&z-prevZ<0.02)z=prevZ;
       setZ(z);
       // zoom은 max-height도 함께 키우므로 화면 밖으로 넘치지 않게 나눠 준다(넘치면 도구함 안에서 스크롤).
-      panel.style.maxHeight=side()==='bottom'?'':`calc((100dvh - 8px) / ${z})`;
+      panel.style.maxHeight=flat?'':`calc((100dvh - 8px - ${wb}px) / ${z})`;
       // 자동: 확대 뒤에도 넘치면(글꼴·줄바꿈 차이) 넘친 비율만큼 다시 줄인다. 최소 0.8배.
-      if(sizeChoice==='auto'&&vertical){for(let i=0;i<3&&panel.scrollHeight>panel.clientHeight+1;i++){z=Math.max(0.8,Math.floor(z*panel.clientHeight/panel.scrollHeight*0.99*1000)/1000);setZ(z);panel.style.maxHeight=`calc((100dvh - 8px) / ${z})`;if(z===0.8)break;}}
+      if(sizeChoice==='auto'&&vertical){for(let i=0;i<3&&panel.scrollHeight>panel.clientHeight+1;i++){z=Math.max(0.8,Math.floor(z*panel.clientHeight/panel.scrollHeight*0.99*1000)/1000);setZ(z);panel.style.maxHeight=`calc((100dvh - 8px - ${wb}px) / ${z})`;if(z===0.8)break;}}
       panel.dataset.yjaTextSize=sizeChoice;
     }finally{sizing=false;sizeKey=sizeState();}
   }
   let sizeTimer=0;const sizeSoon=()=>{clearTimeout(sizeTimer);sizeTimer=setTimeout(applySize,60);};
   window.addEventListener('resize',sizeSoon);
   panel.addEventListener('click',e=>{if(!sizeRow.contains(e.target))sizeSoon();});
-  new MutationObserver(sizeSoon).observe(panel,{attributes:true,attributeFilter:['data-dock','data-collapsed','data-compact','data-wide','data-wide-vis']});
+  new MutationObserver(sizeSoon).observe(panel,{attributes:true,attributeFilter:['data-dock','data-collapsed','data-compact','data-wide','data-wide-vis','data-wide-bottom']});
   applySize();
-  return {enable(value){enabled=value;held=null;last=null;keyboard=false;tab.hidden=!value;setOpen(false);if(value)sizeSoon();}};
+  return {enable(value){enabled=value;held=null;last=null;keyboard=false;tab.hidden=!value;setOpen(!!value&&pinned);if(value)sizeSoon();}};
 }
 
 async function toggle() {

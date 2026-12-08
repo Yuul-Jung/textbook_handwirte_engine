@@ -20,7 +20,7 @@ with sync_playwright() as pw:
     p.on('pageerror', lambda e: errs.append(str(e)))
     def start(clear=True):
         p.goto(URL)
-        if clear: p.evaluate('localStorage.clear()')
+        if clear: p.evaluate("localStorage.clear();localStorage.setItem('yja-ui-dock','right')")  # v71: 세로 도구함의 칸 접기 시험(기본 위치가 위쪽으로 바뀜)
         p.add_style_tag(content='html,body{scroll-behavior:auto!important}')
         p.add_script_tag(content=ENG); p.wait_for_selector('.yja-ui', state='attached'); p.evaluate(HELP); p.wait_for_timeout(300)
     start()
