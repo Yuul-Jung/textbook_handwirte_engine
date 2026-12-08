@@ -2633,25 +2633,37 @@ const edgeCss = `
 .yja-ui.yja-ui.yja-ui[data-dock=top][data-collapsed=true] > :not(.yja-topbar){display:none!important}
 .yja-edge-tab[data-dock="top"]{top:0;bottom:auto;right:auto;left:50%;transform:translateX(-50%);width:76px;height:10px;border-radius:0 0 5px 5px}
 .yja-edge-tab[data-dock="top"]::after{inset:3px 27px}
-/* v71.3: 위쪽 도구함 색은 판서 Live 수업 화면(종이·크림 바탕, 적갈색 강조)과 같은 배색 */
-.yja-ui.yja-ui.yja-ui[data-dock=top]{background:#fffdf9!important;border:1px solid #c9a77f!important;border-top:0!important;color:#2a1f14!important;color-scheme:light;box-shadow:0 3px 12px #0005!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] button,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head{color:#2a1f14!important;background:#fffdf9!important;border:1px solid #d8ccb8!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] button:hover:not(:disabled),.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head:hover{background:#f7ead3!important;border-color:#c9a77f!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] button[aria-pressed=true],.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-head{color:#ffffff!important;background:#8a3d1f!important;border-color:#8a3d1f!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] button:disabled{opacity:.4}
+/* v71.4: 위쪽 도구함을 macOS 도구 막대처럼 — 반투명 젖빛 유리 바탕(뒤가 흐리게 비침), 머리카락 굵기 테두리, 둥근 알약 모양,
+   테두리 없는 단추(올리면 옅은 회색, 고르면 강조색), macOS 주황 강조색(보라 대신), 시스템 글꼴 */
+.yja-ui.yja-ui.yja-ui[data-dock=top]{top:6px!important;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Apple SD Gothic Neo",system-ui,sans-serif!important;background:rgba(246,246,246,.86)!important;-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border:.5px solid rgba(0,0,0,.18)!important;border-radius:12px!important;color:#1d1d1f!important;color-scheme:light;box-shadow:0 0 0 .5px rgba(255,255,255,.6) inset,0 8px 24px rgba(0,0,0,.22),0 1px 3px rgba(0,0,0,.12)!important;padding:4px 8px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head{color:#1d1d1f!important;background:transparent!important;border:0!important;border-radius:7px!important;box-shadow:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button svg{opacity:.85}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button:hover:not(:disabled),.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head:hover{background:rgba(0,0,0,.07)!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button:active:not(:disabled){background:rgba(0,0,0,.13)!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button[aria-pressed=true]{color:#fff!important;background:#f7821b!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button[aria-pressed=true] svg{opacity:1}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-head{color:#1d1d1f!important;background:rgba(0,0,0,.12)!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button:disabled{opacity:.35}
 .yja-ui.yja-ui.yja-ui[data-dock=top] button small,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-val,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-title{color:inherit!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-board-top,.yja-tool-grid,.yja-history-group,.yja-sec,.yja-utility-group,.yja-action-group){border-left-color:#e6dccb!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button{background:#f7ead3!important;color:#8a3d1f!important;border-color:#c9a77f!important;font-weight:700}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button[aria-pressed=true]{background:#8a3d1f!important;color:#fff!important;border-color:#8a3d1f!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button{background:#fffdf9!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button[aria-pressed=true]{background:#f7ead3!important;border:2px solid #8a3d1f!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body{background:#f7efe2!important;border:1px solid #c9a77f!important;border-top:1px solid #e6dccb!important;color:#2a1f14!important;color-scheme:light}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-erasers,.yja-sym-tools,.yja-sym-sizes,.yja-sym-cats,.yja-sym-stack,.yja-sym-lines,.yja-etc-group,.yja-more,.yja-custom-color,.yja-opacity-label){border-left-color:#d8ccb8!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-help,.yja-size-label,label,span,.yja-line-none){color:#2a1f14!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body .yja-swatches button[aria-pressed=true]{background:#f7ead3!important;border:2px solid #8a3d1f!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin[aria-pressed=true]{color:#fff!important;background:#8a3d1f!important;border-color:#8a3d1f!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin[aria-pressed=true]::before{background:#f2c14e!important;border-color:#f2c14e!important}
-.yja-edge-tab[data-dock=top]{background:#8a3d1f!important;opacity:.9}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head{font-weight:500!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-board-top,.yja-tool-grid,.yja-history-group,.yja-sec,.yja-utility-group,.yja-action-group){border-left:1px solid rgba(0,0,0,.12)!important;padding-left:5px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec+.yja-sec:not([data-sec=width]){border-left-color:transparent!important;padding-left:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button{background:rgba(0,0,0,.06)!important;font-weight:600}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button[aria-pressed=true]{background:#f7821b!important;color:#fff!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button{background:transparent!important;border-radius:50%!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button[aria-pressed=true]{background:transparent!important;box-shadow:0 0 0 2px #f7821b inset!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-swatches i{border:.5px solid rgba(0,0,0,.25)!important;box-shadow:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body{top:calc(100% + 6px)!important;left:0!important;right:0!important;background:#f6f6f6!important;-webkit-backdrop-filter:none;backdrop-filter:none;border:.5px solid rgba(0,0,0,.18)!important;border-radius:12px!important;color:#1d1d1f!important;color-scheme:light;box-shadow:0 8px 24px rgba(0,0,0,.2),0 1px 3px rgba(0,0,0,.1)!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-erasers,.yja-sym-tools,.yja-sym-sizes,.yja-sym-cats,.yja-sym-stack,.yja-sym-lines,.yja-etc-group,.yja-more,.yja-custom-color,.yja-opacity-label){border-left-color:rgba(0,0,0,.12)!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-help,.yja-size-label,label,span,.yja-line-none){color:#1d1d1f!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body .yja-swatches button{border-radius:50%!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body .yja-swatches button[aria-pressed=true]{background:transparent!important;box-shadow:0 0 0 2px #f7821b inset!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body input{accent-color:#f7821b}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body select{border:.5px solid rgba(0,0,0,.2);border-radius:6px;background:#fff;color:#1d1d1f}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin[aria-pressed=true]{color:#fff!important;background:#f7821b!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin[aria-pressed=true]::before{background:#fff!important;border-color:#fff!important}
+.yja-edge-tab[data-dock=top]{background:rgba(120,120,128,.55)!important;opacity:1;top:3px!important;height:6px!important;border-radius:3px!important}
+.yja-edge-tab[data-dock=top]::after{display:none}
 /* v71: 고정 단추 */
 .yja-ui .yja-pin{font-size:11px}
 .yja-ui .yja-pin::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;margin-right:3px;vertical-align:middle}

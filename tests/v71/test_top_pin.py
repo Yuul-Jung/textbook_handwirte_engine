@@ -36,7 +36,7 @@ with sync_playwright() as pw:
     check('기본 위치는 위쪽', U("return u.dataset.dock") == 'top')
     p.mouse.move(650, 2); p.wait_for_timeout(800)
     r = U("const r=u.getBoundingClientRect();return [r.top,r.height,r.width]")
-    check('맨 위에 붙어 펼쳐짐', U("return u.dataset.yjaEdgeOpen") == 'true' and abs(r[0]) < 1, r)
+    check('맨 위(6px 띄움)에 펼쳐짐', U("return u.dataset.yjaEdgeOpen") == 'true' and 0 <= r[0] <= 8, r)
     check('교재 폭 1300px에서 한 줄(높이 44px 이하)', r[1] <= 44, r)
     check('색 8개는 줄에 바로 보임', p.evaluate("[...document.querySelectorAll('.yja-sec[data-sec=color] .yja-swatches button')].filter(b=>b.getBoundingClientRect().width>0).length") == 8)
     # 2) 칸은 아래로 펼쳐지는 작은 창, 하나만, 밖을 누르면 닫힘
@@ -45,7 +45,7 @@ with sync_playwright() as pw:
     head('회로'); open_ = p.evaluate("[...document.querySelectorAll('.yja-sec[data-pop=true]')].map(b=>b.dataset.sec)")
     check('한 번에 하나만 열림', open_ == ['sym'], open_)
     br = p.evaluate("(()=>{const r=document.querySelector('.yja-sec[data-sec=sym] .yja-sec-body').getBoundingClientRect(),u=document.querySelector('.yja-ui').getBoundingClientRect();return [r.top,r.left,r.right,r.height,u.bottom,u.left,u.right]})()")
-    check('둘째 줄은 도구 줄 바로 아래, 같은 폭', abs(br[0] - br[4]) < 2 and abs(br[1] - br[5]) < 2 and abs(br[2] - br[6]) < 2 and br[2] <= 1300, br)
+    check('둘째 줄은 도구 줄 바로 아래(간격 8px 이하), 같은 폭', 0 <= br[0] - br[4] <= 8 and abs(br[1] - br[5]) < 2 and abs(br[2] - br[6]) < 2 and br[2] <= 1300, br)
     check('둘째 줄은 한 줄(높이 44px 이하)', br[3] <= 44, br[3])
     for n in ['굵기', '도형', '빠른', '색 더보기', '설정']:
         head(n); hh = p.evaluate("(()=>{const b=document.querySelector('.yja-sec[data-pop=true] .yja-sec-body');return b?Math.round(b.getBoundingClientRect().height):-1})()")
