@@ -2586,7 +2586,6 @@ const edgeCss = `
 .yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-tool-grid,.yja-history-group,.yja-action-group,.yja-utility-group) button{width:31px!important;height:32px!important;min-height:32px!important;max-height:32px!important;padding:1px!important;display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:0!important}
 .yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-tool-grid,.yja-history-group,.yja-action-group,.yja-utility-group) button svg{display:block!important;width:14px!important;height:14px!important}
 .yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-tool-grid,.yja-history-group,.yja-action-group,.yja-utility-group) button small{font-size:9px!important;line-height:1.05!important;white-space:nowrap!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec{position:relative!important}
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head{width:auto!important;height:32px!important;min-height:32px!important;padding:0 4px!important;gap:3px!important;border:1px solid #526479!important;border-radius:6px!important;background:#26374a!important;font-size:10.5px!important;white-space:nowrap}
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head::after{border-top:5px solid currentColor!important;border-bottom:0!important;border-left:4px solid transparent!important;border-right:4px solid transparent!important}
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-head{background:#dbeafe!important;color:#142e50!important}
@@ -2595,19 +2594,28 @@ const edgeCss = `
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button{width:23px!important;height:23px!important;min-height:24px!important;padding:0!important;margin:0!important}
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches i{width:13px!important;height:13px!important}
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color]) .yja-sec-body{display:none!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body{display:grid!important;position:absolute!important;top:calc(100% + 7px)!important;left:0;z-index:3;width:300px!important;max-height:min(70vh,560px);overflow:auto;gap:4px!important;padding:6px!important;background:#182535!important;border:1px solid #526479!important;border-radius:10px!important;box-shadow:0 8px 24px #0006}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=sym][data-pop=true] .yja-sec-body{width:360px!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:is([data-sec=preset],[data-sec=color2],[data-sec=etc])[data-pop=true] .yja-sec-body{left:auto;right:0}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-body .yja-swatches{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:3px!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-body .yja-swatches button{width:auto!important;height:30px!important;margin:0!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-widths{display:grid!important;grid-template-columns:repeat(9,minmax(0,1fr))!important;gap:2px!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-widths button{height:30px!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-erasers{display:flex!important;gap:4px;justify-content:center}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] :is(.yja-shape-grid,.yja-sym-group,.yja-sym-tools){display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:2px!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sym-group[hidden]{display:grid!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-presets{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] :is(.yja-etc-group,.yja-more){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px!important}
-.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] :is(.yja-etc-group,.yja-more) button{min-height:30px!important}
+/* v71.2: 펼친 칸은 도구 줄 바로 아래 둘째 줄로, 항목을 가로로 쭉 늘어놓는다(펼쳤을 때만 2줄). 길면 그 줄 안에서 옆으로 밀어 봄 */
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body{display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:4px!important;position:absolute!important;top:100%!important;left:-1px!important;right:-1px!important;width:auto!important;z-index:3;max-height:none;overflow-x:auto;overflow-y:hidden;padding:4px 6px!important;border:1px solid #b45309!important;border-top:1px dashed #c2841f!important;border-radius:0 0 10px 10px!important;box-shadow:0 6px 14px #0005;scrollbar-width:thin}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-swatches,.yja-widths,.yja-erasers,.yja-shape-grid,.yja-sym-wrap,.yja-sym-tools,.yja-sym-sizes,.yja-sym-cats,.yja-sym-group,.yja-presets,.yja-etc-group,.yja-more,.yja-size-row,.yja-custom-color,.yja-opacity-label,.yja-sym-lines){display:flex!important;flex-wrap:nowrap!important;align-items:center;gap:2px!important;width:auto!important;flex:none!important;grid-template-columns:none!important;margin:0!important;border:0!important;padding:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-erasers,.yja-sym-tools,.yja-sym-sizes,.yja-sym-cats,.yja-sym-stack,.yja-sym-lines,.yja-etc-group,.yja-more,.yja-custom-color,.yja-opacity-label){padding-left:6px!important;border-left:1px solid #c2841f!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body .yja-sym-stack{display:block!important;flex:none}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body .yja-sym-stack>.yja-sym-group[hidden]{display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body button{flex:none!important;width:auto!important;min-width:30px!important;height:30px!important;min-height:30px!important;max-height:30px!important;padding:1px 5px!important;display:flex!important;flex-direction:column!important;align-items:center;justify-content:center;gap:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body button svg{display:block!important;width:14px!important;height:14px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body button.yja-sym svg{width:26px!important;height:14px!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body button small{font-size:9px!important;line-height:1.05!important;white-space:nowrap!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body .yja-swatches button{width:26px!important;min-width:26px!important;padding:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-sym-sizes,.yja-sym-cats) button{font-size:10.5px!important;font-weight:700!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body .yja-sym-lines{height:30px!important;white-space:nowrap}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-help,.yja-preset-status){display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(label,span,.yja-size-label){white-space:nowrap;font-size:11px}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body label.yja-setting{display:flex!important;align-items:center;gap:3px;flex:none}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body select{height:30px;font-size:11px}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body input[type=range]{width:90px}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(button,label,input)[hidden]{display:none!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body input[type=checkbox]{width:14px!important;height:14px!important;margin:0!important;flex:none}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body label.yja-setting{font-size:10.5px!important;line-height:1.1;max-width:110px;white-space:normal!important;min-height:0!important;height:30px!important;padding:0!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body select{max-width:80px}
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-status{position:absolute!important;top:100%;left:50%;transform:translateX(-50%);max-width:90%;font-size:11px!important;margin:3px 0 0!important;padding:1px 8px!important;background:#182535e6;border-radius:6px;pointer-events:none}
 .yja-edge-tab[data-dock=top][aria-expanded=true]{display:none!important}
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-status:is(:empty,:not([data-warn=true])){display:none!important}
@@ -2665,7 +2673,7 @@ function installEdgeDrawer() {
     if(!isTop())return;
     const head=e.target.closest?.('.yja-sec-head');
     if(head&&panel.contains(head)){const box=head.closest('.yja-sec');if(box.dataset.sec==='color')return;
-      e.stopPropagation();const on=box.dataset.pop!=='true';closePops(box);box.dataset.pop=String(on);if(on)fitPop(box);return;}
+      e.stopPropagation();const on=box.dataset.pop!=='true';closePops(box);box.dataset.pop=String(on);return;}
     const box=e.target.closest?.('.yja-sec[data-pop=true]');
     if(box&&((['width','shape','preset'].includes(box.dataset.sec)&&e.target.closest('button'))||e.target.closest('button.yja-sym')||e.target.closest('.yja-sym-tools button')))setTimeout(()=>{box.dataset.pop='false';},120);
   },true);

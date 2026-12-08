@@ -41,11 +41,16 @@ with sync_playwright() as pw:
     check('색 8개는 줄에 바로 보임', p.evaluate("[...document.querySelectorAll('.yja-sec[data-sec=color] .yja-swatches button')].filter(b=>b.getBoundingClientRect().width>0).length") == 8)
     # 2) 칸은 아래로 펼쳐지는 작은 창, 하나만, 밖을 누르면 닫힘
     head('도형'); vis = p.evaluate("getComputedStyle(document.querySelector('.yja-sec[data-sec=shape] .yja-sec-body')).display")
-    check('도형 이름 누르면 작은 창이 펼쳐짐', vis == 'grid', vis)
+    check('도형 이름 누르면 둘째 줄이 펼쳐짐', vis == 'flex', vis)
     head('회로'); open_ = p.evaluate("[...document.querySelectorAll('.yja-sec[data-pop=true]')].map(b=>b.dataset.sec)")
     check('한 번에 하나만 열림', open_ == ['sym'], open_)
-    br = p.evaluate("(()=>{const r=document.querySelector('.yja-sec[data-sec=sym] .yja-sec-body').getBoundingClientRect();return [r.top,r.right]})()")
-    check('작은 창은 도구 줄 아래, 화면 안', br[0] >= r[1] and br[1] <= 1300, br)
+    br = p.evaluate("(()=>{const r=document.querySelector('.yja-sec[data-sec=sym] .yja-sec-body').getBoundingClientRect(),u=document.querySelector('.yja-ui').getBoundingClientRect();return [r.top,r.left,r.right,r.height,u.bottom,u.left,u.right]})()")
+    check('둘째 줄은 도구 줄 바로 아래, 같은 폭', abs(br[0] - br[4]) < 2 and abs(br[1] - br[5]) < 2 and abs(br[2] - br[6]) < 2 and br[2] <= 1300, br)
+    check('둘째 줄은 한 줄(높이 44px 이하)', br[3] <= 44, br[3])
+    for n in ['굵기', '도형', '빠른', '색 더보기', '설정']:
+        head(n); hh = p.evaluate("(()=>{const b=document.querySelector('.yja-sec[data-pop=true] .yja-sec-body');return b?Math.round(b.getBoundingClientRect().height):-1})()")
+        check(n + ' 펼침도 한 줄', 0 < hh <= 46, hh)
+    head('설정'); head('회로')
     nb = p.evaluate("document.querySelectorAll('.yja-layer [data-stroke]').length")
     p.mouse.click(700, 500); p.wait_for_timeout(200)
     check('교재를 누르면 닫힘(그 누름으로 점이 찍히지 않음)', p.evaluate("document.querySelectorAll('.yja-sec[data-pop=true]').length") == 0 and p.evaluate("document.querySelectorAll('.yja-layer [data-stroke]').length") == nb)
@@ -56,7 +61,7 @@ with sync_playwright() as pw:
     check('굵기를 고르면 바로 닫히고 적용', p.evaluate("document.querySelectorAll('.yja-sec[data-pop=true]').length") == 0 and '6' in p.evaluate("document.querySelector('.yja-sec[data-sec=width] .yja-sec-val').textContent"))
     head('설정'); p.keyboard.press('Escape'); p.wait_for_timeout(150)
     check('Esc로 닫힘(도구는 그대로)', p.evaluate("document.querySelectorAll('.yja-sec[data-pop=true]').length") == 0 and p.evaluate("document.querySelector('.yja-ui button[aria-label=\"펜\"]').getAttribute('aria-pressed')") == 'true')
-    if SHOT: head('회로'); p.wait_for_timeout(200); p.screenshot(path=str(SHOT / 'v71_top.png')); p.mouse.click(700, 500)
+    if SHOT: head('회로'); p.wait_for_timeout(200); p.screenshot(path=str(SHOT / 'v71_top.png')); head('설정'); p.wait_for_timeout(200); p.screenshot(path=str(SHOT / 'v71_top_etc.png')); p.mouse.click(700, 500)
     # 펜으로 쓰기는 그대로
     n0 = p.evaluate("document.querySelectorAll('.yja-layer [data-stroke]').length")
     p.mouse.move(600, 420); p.mouse.down(); p.mouse.move(700, 440, steps=6); p.mouse.up(); p.wait_for_timeout(300)
