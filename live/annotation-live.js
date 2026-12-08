@@ -2625,6 +2625,23 @@ const edgeCss = `
 .yja-ui.yja-ui.yja-ui[data-dock=top][data-collapsed=true] > :not(.yja-topbar){display:none!important}
 .yja-edge-tab[data-dock="top"]{top:0;bottom:auto;right:auto;left:50%;transform:translateX(-50%);width:76px;height:10px;border-radius:0 0 5px 5px}
 .yja-edge-tab[data-dock="top"]::after{inset:3px 27px}
+/* v71.1: 위쪽 도구함은 어두운 교재 머리 사진 위에서도 눈에 띄게 노란 바탕(글자·선은 진한 갈색) */
+.yja-ui.yja-ui.yja-ui[data-dock=top]{background:#fcd34d!important;border-color:#b45309!important;color:#3b2306!important;color-scheme:light;box-shadow:0 3px 12px #0006!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head{color:#3b2306!important;background:#fff8e1!important;border:1px solid #d29a2a!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button:hover:not(:disabled),.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-head:hover{background:#ffffff!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button[aria-pressed=true],.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-pop=true] .yja-sec-head{color:#ffffff!important;background:#b45309!important;border-color:#7c3a06!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button:disabled{opacity:.45}
+.yja-ui.yja-ui.yja-ui[data-dock=top] button small,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-val,.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec-title{color:inherit!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] :is(.yja-board-top,.yja-tool-grid,.yja-history-group,.yja-sec,.yja-utility-group,.yja-action-group){border-left-color:#c2841f!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button[aria-label="판서노트"]{background:#2364b5!important;color:#fff!important;border-color:#16467f!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-board-top button[aria-label="부분판서"]{background:#c2410c!important;color:#fff!important;border-color:#7c2d12!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button{background:#fff8e1!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec[data-sec=color] .yja-swatches button[aria-pressed=true]{background:#b45309!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body{background:#fff4cc!important;border-color:#b45309!important;color:#3b2306!important;color-scheme:light}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-sec:not([data-sec=color])[data-pop=true] .yja-sec-body :is(.yja-help,.yja-size-label,label,span,.yja-line-none){color:#3b2306!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin[aria-pressed=true]{color:#3b2306!important;background:#a3e635!important;border-color:#4d7c0f!important}
+.yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin[aria-pressed=true]::before{background:#3f6212!important;border-color:#3f6212!important}
+.yja-edge-tab[data-dock=top]{background:#f59e0b!important;opacity:.95}
 /* v71: 고정 단추 */
 .yja-ui .yja-pin{font-size:11px}
 .yja-ui .yja-pin::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;margin-right:3px;vertical-align:middle}
