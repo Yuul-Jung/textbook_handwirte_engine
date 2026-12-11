@@ -5,6 +5,8 @@
  * 화면 공유: 강사가 '화면 공유'를 누르면 고른 화면(창·탭·전체)을 초당 10장으로 보낸다. 수강생 화면은 교재 위에
  *         강사 화면을 덮어 보여 주고, 공유가 끝나면 교재·판서로 돌아간다. 정지 화면이 목적이라 해상도를 지킨다.
  *         '이 화면에 판서'를 누르면 지금 공유 화면 한 장을 새 판서노트에 붙이고, 수강생 화면도 그 판서노트로 넘긴다.
+ * 카메라: 강사가 '카메라'를 누르면 카메라(노트북 카메라·실물화상기)를 초당 10장, 1280×720으로 보낸다. 수강생 화면
+ *         오른쪽 아래에 작은 창으로 뜨고, 강사가 '크게'를 누르면 교재 자리를 덮어 크게 보인다(수강생도 바꿔 볼 수 있음).
  * 발언권: 수강생 열쇠에는 음성 송출 권한이 없다. 강사가 '발언 허락'을 누르면 LiveKit 서버가 그 수강생에게만
  *         마이크 권한을 주고, '회수'하면 서버가 마이크를 강제로 끊는다(수강생 화면을 고쳐도 우회 불가).
  */
@@ -63,6 +65,17 @@ const css = el('style'); css.textContent = `
 .yjl-share[aria-pressed=true]{background:#2f6fb2;border-color:#2f6fb2;color:#fff}
 .yjl-screen{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:#111317}.yjl-screen[hidden]{display:none}
 .yjl-screen video{width:100%;height:100%;object-fit:contain;background:#111317}
+.yjl-cam{position:absolute;right:14px;bottom:14px;width:288px;aspect-ratio:16/9;z-index:6;background:#111317;border:2px solid #8a3d1f;border-radius:10px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:none;cursor:grab}
+.yjl-cam[hidden]{display:none}
+.yjl-cam[data-big=true]{inset:0;width:auto;height:auto;aspect-ratio:auto;border-radius:0;border:0;box-shadow:none;cursor:default}
+.yjl-cam video{width:100%;height:100%;object-fit:contain;display:block;background:#111317}
+.yjl-cam-bar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:4px;padding:4px 6px;background:linear-gradient(rgba(20,22,26,.75),rgba(20,22,26,0));color:#f1ece4;font-size:12px}
+.yjl-cam-bar b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yjl-cam-bar button{font:inherit;font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,26,.55);color:#fff;cursor:pointer}
+.yjl-cam-bar button:hover{background:#8a3d1f;border-color:#8a3d1f}
+.yjl-cam-sel{max-width:200px;font-size:12px;padding:3px 4px;border-radius:6px;border:1px solid #d8ccb8;background:#fffdf9;color:#2a1f14}
+.yjl-cam-sel[hidden]{display:none}
+.yjl-camb[aria-pressed=true]{background:#8a3d1f;border-color:#8a3d1f;color:#fff}
 .yjl-screen-tag{position:absolute;left:10px;top:8px;font-size:12px;color:#d5d7de;background:rgba(20,22,26,.75);border-radius:4px;padding:2px 8px;pointer-events:none}
 .yjl-head{display:flex;align-items:baseline;gap:6px;min-width:0}.yjl-msg .yjl-head b{display:inline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.yjl-msg .yjl-head b.yjl-t{color:#ffd8b0}
 .yjl-head time{font-size:11px;color:#8d9098;flex:none}.yjl-del{margin-left:auto;font:inherit;font-size:12px;line-height:1;background:none;border:0;color:#8d9098;cursor:pointer;padding:0 2px}.yjl-del:hover,.yjl-del:focus-visible{color:#ff8a8f}
@@ -114,14 +127,18 @@ const snapBtn = mk('이 화면에 판서', 'yjl-attn'); snapBtn.hidden = true;
 snapBtn.title = '지금 공유 중인 화면 한 장을 새 판서노트에 붙입니다. 수강생 화면도 그 판서노트로 넘어갑니다';
 const showBtn = mk('공유 화면 다시 보이기'); showBtn.hidden = true;
 showBtn.title = '수강생 화면을 다시 공유 화면으로 바꿉니다';
+const camBtn = mk('카메라', 'yjl-camb'); camBtn.setAttribute('aria-pressed', 'false'); camBtn.hidden = true;
+camBtn.title = '카메라(노트북 카메라·실물화상기)를 수강생에게 보여 줍니다. 초당 10장으로 보냅니다';
+const camSel = el('select', 'yjl-cam-sel'); camSel.hidden = true; camSel.setAttribute('aria-label', '카메라 고르기'); camSel.title = '보낼 카메라를 고릅니다';
 // 수강생용
+const camViewBtn = mk('강사 카메라 보기'); camViewBtn.hidden = true; camViewBtn.title = '숨긴 강사 카메라 창을 다시 보입니다';
 const listenBtn = mk('소리 듣기', 'yjl-attn'); listenBtn.setAttribute('aria-pressed', 'false'); listenBtn.hidden = true;
 const handBtn = mk('손들기'); handBtn.setAttribute('aria-pressed', 'false'); handBtn.hidden = true;
 const smicBtn = mk('내 마이크 켜기', ''); smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.hidden = true;
 const viewBtn = mk('교재 보기'); viewBtn.hidden = true; viewBtn.title = '강사 화면과 교재를 바꿔 봅니다';
-bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(shareBtn, followBtn); bar.insertBefore(snapBtn, followBtn); bar.insertBefore(showBtn, followBtn); bar.insertBefore(adminBtn, followBtn);
+bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(shareBtn, followBtn); bar.insertBefore(camBtn, followBtn); bar.insertBefore(camSel, followBtn); bar.insertBefore(snapBtn, followBtn); bar.insertBefore(showBtn, followBtn); bar.insertBefore(adminBtn, followBtn);
 bar.insertBefore(attA, followBtn); bar.insertBefore(endBtn, followBtn);
-bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn); bar.insertBefore(viewBtn, followBtn);
+bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn); bar.insertBefore(viewBtn, followBtn); bar.insertBefore(camViewBtn, followBtn);
 const audioBox = el('div'); audioBox.hidden = true;
 const admin = el('aside', 'yjl-admin'); admin.setAttribute('aria-label', '참여자 관리'); admin.hidden = true;
 const allMuteBtn = mk('소리 끄기'), allRevokeBtn = mk('발언 회수'), allHandBtn = mk('손 내림');
@@ -136,6 +153,10 @@ const frame = el('iframe', 'yjl-frame'); frame.title = '교재'; frame.src = sta
 const screenBox = el('div', 'yjl-screen'); screenBox.hidden = true; screenBox.setAttribute('aria-label', '강사 화면');
 screenBox.append(el('span', 'yjl-screen-tag', '강사 화면 · 두 번 누르면 전체 화면'));
 stage.style.position = 'relative'; stage.append(screenBox);
+const camBox = el('div', 'yjl-cam'); camBox.hidden = true; camBox.dataset.big = 'false'; camBox.setAttribute('aria-label', '강사 카메라');
+const camBar = el('div', 'yjl-cam-bar'); const camTag = el('b', '', '강사 카메라');
+const camBigBtn = mk('크게'); camBigBtn.className = ''; const camHideBtn = mk('숨기기'); camHideBtn.className = '';
+camBar.append(camTag, camBigBtn, camHideBtn); camBox.append(camBar); stage.append(camBox);
 const chat = el('aside', 'yjl-chat'); chat.setAttribute('aria-label', '채팅');
 const log = el('div', 'yjl-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
 const form = el('form', 'yjl-form');
@@ -540,7 +561,7 @@ async function setMic(on) {
     micBtn.textContent = on ? '마이크 켜짐 · 방송 중' : '마이크 꺼짐';
     micBtn.setAttribute('aria-pressed', String(on));
     meter.hidden = !on; startMeter(on);
-    setStatus('수업 중 (판서' + (on ? '·음성' : '') + (shareOn ? '·화면' : '') + ' 송출)', 'on');
+    setStatus('수업 중 (판서' + (on ? '·음성' : '') + (shareOn ? '·화면' : '') + (camOn ? '·카메라' : '') + ' 송출)', 'on');
 }
 function startMeter(on) {
     cancelAnimationFrame(meterRaf); meter.firstChild.style.width = '0'; delete meter.dataset.hot; hotSince = 0;
@@ -673,7 +694,7 @@ function shareState(on) {
     snapBtn.hidden = !on; showBtn.hidden = !on || screenShown;
     shareBtn.textContent = on ? '화면 공유 중 · 멈추기' : '화면 공유';
     shareBtn.setAttribute('aria-pressed', String(on));
-    if (role === 'teacher' && !ended) setStatus('수업 중 (판서' + (micOn ? '·음성' : '') + (on ? '·화면' : '') + ' 송출)', 'on');
+    if (role === 'teacher' && !ended) setStatus('수업 중 (판서' + (micOn ? '·음성' : '') + (on ? '·화면' : '') + (camOn ? '·카메라' : '') + ' 송출)', 'on');
 }
 async function setShare(on) {
     if (!room) return;
@@ -767,6 +788,106 @@ screenBox.addEventListener('dblclick', () => {
     try { if (document.fullscreenElement) document.exitFullscreen(); else screenBox.requestFullscreen(); } catch {}
 });
 
+/* ---------- 카메라 ---------- */
+/* 사람 얼굴·실물화상기(보드·회로) 용: 초당 10장으로 제한, 글자가 보이게 1280×720, 한 사람당 최대 0.8 Mbps
+   (수강생 20명이면 나스 업로드 약 16 Mbps — 화면 공유와 함께 켜도 약 46 Mbps로 회선 85 Mbps 안) */
+const CAM_FPS = 10;
+const CAM_CAPTURE = () => ({ resolution: { width: 1280, height: 720, frameRate: CAM_FPS }, ...(camSel.value ? { deviceId: camSel.value } : {}) });
+const CAM_PUBLISH = { videoEncoding: { maxBitrate: 800000, maxFramerate: CAM_FPS }, simulcast: false, degradationPreference: 'maintain-resolution' };
+let camOn = false, camTrack = null, camBig = false, camHidden = false, camTeacherBig = false;
+function camLayout() {
+    const has = !!camTrack;
+    camBox.hidden = !has || camHidden;
+    camBox.dataset.big = String(camBig);
+    camBigBtn.textContent = camBig ? '작게' : '크게';
+    camBigBtn.title = camBig ? '오른쪽 아래 작은 창으로' : '교재 자리를 덮어 크게' + (role === 'teacher' ? ' (수강생 화면도 크게)' : '');
+    camHideBtn.hidden = role === 'teacher';
+    camViewBtn.hidden = !(has && camHidden);
+    if (!camBig) { camBox.style.left = camBox.style.top = ''; if (camPos) { camBox.style.right = 'auto'; camBox.style.bottom = 'auto'; camBox.style.left = camPos.x + 'px'; camBox.style.top = camPos.y + 'px'; } else { camBox.style.right = camBox.style.bottom = ''; } }
+    else { camBox.style.left = camBox.style.top = camBox.style.right = camBox.style.bottom = ''; }
+}
+function camAttach(track, local) {
+    camDetach();
+    camTrack = track; camTag.textContent = local ? '내 카메라 (수강생에게 보이는 모습)' : '강사 카메라';
+    const v = track.attach(); v.muted = true; v.playsInline = true; v.autoplay = true;
+    camBox.append(v);
+    if (!local) { camBig = camTeacherBig; camHidden = false; addChat('', '강사가 카메라를 켰습니다. 오른쪽 아래 창을 두 번 누르면 크게·작게 바뀝니다.', false, true); }
+    camLayout();
+}
+function camDetach(track) {
+    if (track && track !== camTrack) return;
+    const t = camTrack; camTrack = null;
+    if (t) { try { for (const v of t.detach()) v.remove(); } catch {} }
+    camBox.querySelectorAll('video').forEach(v => v.remove());
+    camLayout();
+}
+async function camList() {
+    try {
+        const ds = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        const cur = camSel.value;
+        camSel.replaceChildren(...ds.map((d, i) => { const o = el('option', '', d.label || ('카메라 ' + (i + 1))); o.value = d.deviceId; return o; }));
+        if (cur && ds.some(d => d.deviceId === cur)) camSel.value = cur;
+        else { const act = room?.getActiveDevice?.('videoinput'); if (act && ds.some(d => d.deviceId === act)) camSel.value = act; }
+        camSel.hidden = !camOn || ds.length < 2;
+    } catch { camSel.hidden = true; }
+}
+function camState(on) {
+    camOn = on;
+    camBtn.textContent = on ? '카메라 켜짐 · 끄기' : '카메라';
+    camBtn.setAttribute('aria-pressed', String(on));
+    if (!on) { camSel.hidden = true; camDetach(); }
+    if (role === 'teacher' && !ended) setStatus('수업 중 (판서' + (micOn ? '·음성' : '') + (shareOn ? '·화면' : '') + (on ? '·카메라' : '') + ' 송출)', 'on');
+}
+async function setCam(on) {
+    if (!room) return;
+    camBtn.disabled = true;
+    try {
+        const pub = await room.localParticipant.setCameraEnabled(on, CAM_CAPTURE(), CAM_PUBLISH);
+        if (on && pub?.track) camAttach(pub.track, true);
+    } catch (e) {
+        on = false;
+        if (e && e.name === 'NotAllowedError') addChat('', '카메라를 쓸 수 없습니다. 주소창 왼쪽 자물쇠 → 카메라를 "허용"으로 바꾼 뒤 다시 누르세요.', false, true);
+        else if (e && e.name === 'NotFoundError') addChat('', '연결된 카메라가 없습니다.', false, true);
+        else addChat('', '카메라를 켜지 못했습니다: ' + (e?.message || e), false, true);
+        try { await room.localParticipant.setCameraEnabled(false); } catch {}
+    }
+    camBtn.disabled = false;
+    camState(on);
+    if (on) { camList(); sendObj('ctl', { t: 'cam', big: camBig }); addChat('', '카메라를 켰습니다(초당 ' + CAM_FPS + '장). 창의 "크게"를 누르면 수강생 화면에도 크게 보입니다.', false, true); }
+}
+camBtn.onclick = () => setCam(!camOn);
+camSel.onchange = async () => {
+    if (!room || !camOn) return;
+    try { await room.switchActiveDevice('videoinput', camSel.value); }
+    catch (e) { addChat('', '카메라를 바꾸지 못했습니다: ' + (e?.message || e), false, true); }
+};
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (camOn) camList(); });
+function camToggleBig() {
+    camBig = !camBig; camLayout();
+    if (role === 'teacher') { camTeacherBig = camBig; if (camOn) sendObj('ctl', { t: 'cam', big: camBig }); }
+}
+camBigBtn.onclick = e => { e.stopPropagation(); camToggleBig(); };
+camHideBtn.onclick = e => { e.stopPropagation(); camHidden = true; camLayout(); };
+camViewBtn.onclick = () => { camHidden = false; camLayout(); };
+camBox.addEventListener('dblclick', e => { if (e.target.closest('button')) return; camToggleBig(); });
+/* 작은 창은 끌어서 옮긴다(교재를 가리지 않게) */
+let camPos = null, camDrag = null;
+camBox.addEventListener('pointerdown', e => {
+    if (camBig || e.button !== 0 || e.target.closest('button')) return;
+    const r = camBox.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    camDrag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, sr };
+    camBox.setPointerCapture(e.pointerId); camBox.style.cursor = 'grabbing';
+});
+camBox.addEventListener('pointermove', e => {
+    if (!camDrag || e.pointerId !== camDrag.id) return;
+    const sr = camDrag.sr, w = camBox.offsetWidth, h = camBox.offsetHeight;
+    camPos = { x: Math.max(0, Math.min(sr.width - w, e.clientX - sr.left - camDrag.dx)), y: Math.max(0, Math.min(sr.height - h, e.clientY - sr.top - camDrag.dy)) };
+    camLayout();
+});
+const camDragEnd = e => { if (camDrag && e.pointerId === camDrag.id) { camDrag = null; camBox.style.cursor = ''; } };
+camBox.addEventListener('pointerup', camDragEnd); camBox.addEventListener('pointercancel', camDragEnd);
+addEventListener('resize', () => { if (camPos) { camPos = null; camLayout(); } });
+
 /* ---------- 수업 중 신호·출석 (20초마다) ---------- */
 let ended = false;
 function beat(state) {
@@ -782,6 +903,7 @@ function classOver(text) {
     setStatus('수업 종료', 'off');
     try { room.localParticipant.setMicrophoneEnabled(false); } catch {}
     try { if (shareOn) room.localParticipant.setScreenShareEnabled(false); } catch {}
+    try { if (camOn) room.localParticipant.setCameraEnabled(false); } catch {}
     setTimeout(() => { try { room.disconnect(); } catch {} }, 800);
     setTimeout(() => { location.href = startUrl; }, 4000);
 }
@@ -812,20 +934,23 @@ async function connect() {
     room.on(LK.RoomEvent.TrackSubscribed, (track, pub, p) => {
         if (track.kind === 'audio') attachAudio(track);
         else if (track.source === LK.Track.Source.ScreenShare && role === 'student') attachScreen(track);
+        else if (track.source === LK.Track.Source.Camera && role === 'student') camAttach(track, false);
     });
     room.on(LK.RoomEvent.TrackUnsubscribed, track => {
         if (track.kind === 'audio') detachAudio(track);
         else if (track.source === LK.Track.Source.ScreenShare) detachScreen(track);
+        else if (track.source === LK.Track.Source.Camera) { if (track === camTrack) addChat('', '강사가 카메라를 껐습니다.', false, true); camDetach(track); }
     });
     // 강사가 브라우저의 '공유 중지'를 눌러도 단추 상태를 맞춘다
-    room.on(LK.RoomEvent.LocalTrackUnpublished, pub => { if (pub.source === LK.Track.Source.ScreenShare && shareOn) { shareState(false); addChat('', '화면 공유를 멈췄습니다.', false, true); } });
+    room.on(LK.RoomEvent.LocalTrackUnpublished, pub => { if (pub.source === LK.Track.Source.ScreenShare && shareOn) { shareState(false); addChat('', '화면 공유를 멈췄습니다.', false, true); }
+        if (pub.source === LK.Track.Source.Camera && camOn) { camState(false); addChat('', '카메라가 꺼졌습니다.', false, true); } });
     room.on(LK.RoomEvent.DataReceived, (payload, participant, kind, topic) => {
         let m; try { m = receive(payload, participant?.identity || '?'); } catch { return; } if (!m) return;
         const fromTeacher = (() => { try { return JSON.parse(participant?.metadata || '{}').role === 'teacher'; } catch { return false; } })();
         if (topic === 'chat') { if (Number.isInteger(m.sync) && nonce) pullChat(); else addChat(participant?.name || participant?.identity || '?', String(m.text || '').slice(0, 500), false, false); return; }
         if (topic === 'chat-del') { if (fromTeacher && Number.isInteger(m.id)) removeMsg(m.id); return; }
         if (role === 'teacher') {
-            if (topic === 'ctl' && m.t === 'hello' && participant) { const f = fullState(); if (f) sendObj('ink', f, [participant.identity]); sendObj('view', viewState(), [participant.identity]); if (shareOn) sendObj('ctl', { t: 'screen', show: screenShown }, [participant.identity]); }
+            if (topic === 'ctl' && m.t === 'hello' && participant) { const f = fullState(); if (f) sendObj('ink', f, [participant.identity]); sendObj('view', viewState(), [participant.identity]); if (shareOn) sendObj('ctl', { t: 'screen', show: screenShown }, [participant.identity]); if (camOn) sendObj('ctl', { t: 'cam', big: camTeacherBig }, [participant.identity]); }
             if (topic === 'ctl' && m.t === 'state' && participant) { peers.set(participant.identity, { listen: !!m.listen, hand: !!m.hand, mic: !!m.mic }); renderPeers();
                 if (m.hand) addChat('', (participant.name || participant.identity) + ' 님이 손을 들었습니다', false, true); }
             return;
@@ -835,6 +960,7 @@ async function connect() {
             if (m.t === 'play' && !m.on && listening) { setListen(false); addChat('', '강사가 이 기기의 소리를 껐습니다(하울링 방지). 이어폰을 끼고 "소리 듣기"를 누르면 다시 들립니다.', false, true); }
             else if (m.t === 'hand-down' && hand) setHand(false);
             else if (m.t === 'screen') { teacherShow = showScreen = !!m.show; screenLayout(); }
+            else if (m.t === 'cam') { camTeacherBig = camBig = !!m.big; if (camBig) camHidden = false; camLayout(); }
             else if (m.t === 'ask') sendState();
             else if (m.t === 'end') classOver('강사가 수업을 끝냈습니다. 잠시 뒤 교재 화면으로 돌아갑니다.');
             return;
@@ -869,6 +995,7 @@ async function connect() {
         if (engineReady) onEngine();
         micBtn.hidden = false; adminBtn.hidden = false; admin.hidden = false; endBtn.hidden = false;
         shareBtn.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);   // 휴대폰 등 화면 공유가 안 되는 기기는 숨김
+        camBtn.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
         if (nonce) { attA.hidden = false; attA.href = ajax + '?action=yj_live_attendance&course=' + encodeURIComponent(course) + '&_wpnonce=' + encodeURIComponent(nonce); }
         sendObj('ctl', { t: 'ask' });                     // 강사가 새로고침해도 수강생 상태(듣는 중·손 듦)를 다시 받는다
         renderPeers(); setInterval(renderPeers, 1000);
