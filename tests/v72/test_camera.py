@@ -40,7 +40,7 @@ def page(role):
 <div id="yjl-app" data-course="amd_soc_p1" data-ajax="/__ajax" data-start="/p1_12_1_uart_rx1_v02.html" data-engine="/__engine.js" data-nonce="" data-teacher="@T@"></div>
 <script>try{localStorage.setItem('yjl-nick','학생')}catch(e){}
 @LK@
-const of=fetch;window.fetch=async(u,o)=>{u=String(u);if(u.includes('yj_live_token'))return new Response(JSON.stringify({role:'@R@',name:'@N@',url:'wss://x',token:'t'}),{status:200});if(u.startsWith('/__ajax'))return new Response('{}',{status:200});return of(u,o);};</script>
+const of=fetch;window.fetch=async(u,o)=>{u=String(u);if(u.includes('yj_live_token'))return new Response(JSON.stringify({role:'@R@',name:'@N@',login:(('@R@'==='teacher')?'tutor01':''),url:'wss://x',token:'t'}),{status:200});if(u.startsWith('/__ajax'))return new Response('{}',{status:200});return of(u,o);};</script>
 <script src="/__room.js"></script></body></html>'''.replace('@T@', '1' if role == 'teacher' else '0').replace('@LK@', FAKE_LK).replace('@R@', role).replace('@N@', '강사' if role == 'teacher' else '학생')
 res = []
 def check(n, ok, d=''): res.append(bool(ok)); print(('통과 ' if ok else '실패 ') + n + (' · ' + str(d) if d != '' else ''))
@@ -65,7 +65,7 @@ with sync_playwright() as pw:
     check('실제로 받은 카메라도 초당 10장 이하', mst[0] == 'live' and mst[1] <= 10.01, mst)
     check('단추가 켜짐으로 바뀜', cam.get_attribute('aria-pressed') == 'true' and '켜짐' in cam.inner_text())
     box = p.evaluate("(()=>{const b=document.querySelector('.yjl-cam');const r=b.getBoundingClientRect(),s=document.querySelector('.yjl-stage').getBoundingClientRect();return [b.hidden,Math.round(r.width),Math.round(s.right-r.right),Math.round(s.bottom-r.bottom),!!b.querySelector('video'),b.textContent]})()")
-    check('강사도 오른쪽 아래 작은 창으로 내 카메라를 봄', not box[0] and 280 <= box[1] <= 300 and 10 <= box[2] <= 20 and 10 <= box[3] <= 20 and box[4] and '내 카메라' in box[5], box)
+    check('강사도 오른쪽 아래 작은 창으로 내 카메라를 봄', not box[0] and 280 <= box[1] <= 300 and 10 <= box[2] <= 20 and 10 <= box[3] <= 20 and box[4] and box[5].startswith('tutor01 (수강생에게 보이는 모습)'), box)
     check('강사 상태 글에 카메라 표시', '카메라' in p.locator('.yjl-status').inner_text() if p.locator('.yjl-status').count() else True)
     p.evaluate("window.__sent=[]"); p.locator('.yjl-cam-bar button', has_text='크게').click(); p.wait_for_timeout(300)
     big = p.evaluate("(()=>{const b=document.querySelector('.yjl-cam'),r=b.getBoundingClientRect(),s=document.querySelector('.yjl-stage').getBoundingClientRect();return [b.dataset.big,Math.round(r.width-s.width),Math.round(r.height-s.height)]})()")
@@ -83,10 +83,10 @@ with sync_playwright() as pw:
     check('수강생 화면에는 카메라 단추 없음', not s.locator('.yjl-camb').is_visible())
     s.evaluate("""(async()=>{const cv=document.createElement('canvas');cv.width=640;cv.height=360;const g=cv.getContext('2d');let i=0;setInterval(()=>{g.fillStyle=['#b45309','#2f5f35'][i++%2];g.fillRect(0,0,640,360);g.fillStyle='#fff';g.font='48px sans-serif';g.fillText('호스트 카메라 '+i,40,200)},100);
       const t=LivekitClient.__mkTrack(cv.captureStream(10).getVideoTracks()[0],'camera'); window.__t=t;
-      const teacher={identity:'T',name:'강사',metadata:JSON.stringify({role:'teacher'})}; window.__teacher=teacher;
+      const teacher={identity:'u1-abc',name:'정강사',metadata:JSON.stringify({role:'teacher',login:'tutor01'})}; window.__teacher=teacher;
       window.__room.emit('trackSubscribed',t,{},teacher);})()"""); s.wait_for_timeout(600)
     sb = s.evaluate("(()=>{const b=document.querySelector('.yjl-cam');const r=b.getBoundingClientRect();return [b.hidden,b.dataset.big,Math.round(r.width),!!b.querySelector('video'),b.textContent]})()")
-    check('수강생: 호스트 카메라가 오른쪽 아래 작은 창으로 뜸', not sb[0] and sb[1] == 'false' and 280 <= sb[2] <= 300 and sb[3] and '호스트 카메라' in sb[4], sb)
+    check('수강생: 강사 접속 아이디(tutor01) 이름의 카메라가 오른쪽 아래 작은 창으로 뜸', not sb[0] and sb[1] == 'false' and 280 <= sb[2] <= 300 and sb[3] and sb[4].startswith('tutor01') and '정강사' not in sb[4], sb)
     emit = lambda o: s.evaluate("o=>window.__room.emit('dataReceived',new TextEncoder().encode('0'+JSON.stringify(o)),window.__teacher,0,'ctl')", o)
     emit({'t': 'cam', 'big': True}); s.wait_for_timeout(200)
     check('강사가 크게 하면 수강생도 크게', s.evaluate("document.querySelector('.yjl-cam').dataset.big") == 'true')
@@ -99,11 +99,11 @@ with sync_playwright() as pw:
     check('작은 창을 끌어 옮김', r1[0] < r0[0] - 300 and r1[1] < r0[1] - 200, (r0, r1))
     if SHOT: s.screenshot(path=str(SHOT / 'v72_student_small.png'))
     s.locator('.yjl-cam-bar button', has_text='숨기기').click(); s.wait_for_timeout(200)
-    check('숨기기 → 창이 사라지고 "호스트 카메라 보기" 단추', s.evaluate("document.querySelector('.yjl-cam').hidden") and s.locator('button', has_text='호스트 카메라 보기').is_visible())
-    s.locator('button', has_text='호스트 카메라 보기').click(); s.wait_for_timeout(200)
+    check('숨기기 → 창이 사라지고 "tutor01 보기" 단추', s.evaluate("document.querySelector('.yjl-cam').hidden") and s.locator('button', has_text='tutor01 보기').is_visible())
+    s.locator('button', has_text='tutor01 보기').click(); s.wait_for_timeout(200)
     check('다시 보기', not s.evaluate("document.querySelector('.yjl-cam').hidden"))
     s.evaluate("window.__room.emit('trackUnsubscribed',window.__t,{},window.__teacher)"); s.wait_for_timeout(200)
-    check('강사가 카메라를 끄면 창이 닫힘', s.evaluate("document.querySelector('.yjl-cam').hidden") and '카메라를 껐습니다' in s.locator('.yjl-log').inner_text())
+    check('강사가 카메라를 끄면 창이 닫힘', s.evaluate("document.querySelector('.yjl-cam').hidden") and 'tutor01 님이 카메라를 껐습니다' in s.locator('.yjl-log').inner_text() and 'tutor01 님이 카메라를 켰습니다' in s.locator('.yjl-log').inner_text())
     errs = [e for e in errs if 'convert object to primitive' not in e]
     check('페이지 오류 없음', not errs, errs[:3])
     b.close()
