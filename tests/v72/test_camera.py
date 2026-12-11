@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v72 시험: 판서 Live 강사 카메라(초당 10장 제한) — 강사 켜기·끄기·크게, 수강생 작은 창·크게 따라가기·숨기기·끌어 옮기기.
+"""v72 시험: 판서 Live 호스트 카메라(초당 10장 제한) — 강사 켜기·끄기·크게, 수강생 작은 창·크게 따라가기·숨기기·끌어 옮기기.
 쓰는 법: (교재 폴더에서 python3 -m http.server 8765) python3 tests/v72/test_camera.py live/annotation-live.js [그림 폴더]
 LiveKit은 가짜(카메라는 Chromium 가짜 카메라)로 바꿔 화면 동작만 본다."""
 import sys, pathlib, json
@@ -81,12 +81,12 @@ with sync_playwright() as pw:
     s = c.new_page(); s.on('pageerror', lambda e: errs.append(str(e)))
     s.goto(BASE + '/__student.html'); s.wait_for_timeout(3000)
     check('수강생 화면에는 카메라 단추 없음', not s.locator('.yjl-camb').is_visible())
-    s.evaluate("""(async()=>{const cv=document.createElement('canvas');cv.width=640;cv.height=360;const g=cv.getContext('2d');let i=0;setInterval(()=>{g.fillStyle=['#b45309','#2f5f35'][i++%2];g.fillRect(0,0,640,360);g.fillStyle='#fff';g.font='48px sans-serif';g.fillText('강사 카메라 '+i,40,200)},100);
+    s.evaluate("""(async()=>{const cv=document.createElement('canvas');cv.width=640;cv.height=360;const g=cv.getContext('2d');let i=0;setInterval(()=>{g.fillStyle=['#b45309','#2f5f35'][i++%2];g.fillRect(0,0,640,360);g.fillStyle='#fff';g.font='48px sans-serif';g.fillText('호스트 카메라 '+i,40,200)},100);
       const t=LivekitClient.__mkTrack(cv.captureStream(10).getVideoTracks()[0],'camera'); window.__t=t;
       const teacher={identity:'T',name:'강사',metadata:JSON.stringify({role:'teacher'})}; window.__teacher=teacher;
       window.__room.emit('trackSubscribed',t,{},teacher);})()"""); s.wait_for_timeout(600)
     sb = s.evaluate("(()=>{const b=document.querySelector('.yjl-cam');const r=b.getBoundingClientRect();return [b.hidden,b.dataset.big,Math.round(r.width),!!b.querySelector('video'),b.textContent]})()")
-    check('수강생: 강사 카메라가 오른쪽 아래 작은 창으로 뜸', not sb[0] and sb[1] == 'false' and 280 <= sb[2] <= 300 and sb[3] and '강사 카메라' in sb[4], sb)
+    check('수강생: 호스트 카메라가 오른쪽 아래 작은 창으로 뜸', not sb[0] and sb[1] == 'false' and 280 <= sb[2] <= 300 and sb[3] and '호스트 카메라' in sb[4], sb)
     emit = lambda o: s.evaluate("o=>window.__room.emit('dataReceived',new TextEncoder().encode('0'+JSON.stringify(o)),window.__teacher,0,'ctl')", o)
     emit({'t': 'cam', 'big': True}); s.wait_for_timeout(200)
     check('강사가 크게 하면 수강생도 크게', s.evaluate("document.querySelector('.yjl-cam').dataset.big") == 'true')
@@ -99,8 +99,8 @@ with sync_playwright() as pw:
     check('작은 창을 끌어 옮김', r1[0] < r0[0] - 300 and r1[1] < r0[1] - 200, (r0, r1))
     if SHOT: s.screenshot(path=str(SHOT / 'v72_student_small.png'))
     s.locator('.yjl-cam-bar button', has_text='숨기기').click(); s.wait_for_timeout(200)
-    check('숨기기 → 창이 사라지고 "강사 카메라 보기" 단추', s.evaluate("document.querySelector('.yjl-cam').hidden") and s.locator('button', has_text='강사 카메라 보기').is_visible())
-    s.locator('button', has_text='강사 카메라 보기').click(); s.wait_for_timeout(200)
+    check('숨기기 → 창이 사라지고 "호스트 카메라 보기" 단추', s.evaluate("document.querySelector('.yjl-cam').hidden") and s.locator('button', has_text='호스트 카메라 보기').is_visible())
+    s.locator('button', has_text='호스트 카메라 보기').click(); s.wait_for_timeout(200)
     check('다시 보기', not s.evaluate("document.querySelector('.yjl-cam').hidden"))
     s.evaluate("window.__room.emit('trackUnsubscribed',window.__t,{},window.__teacher)"); s.wait_for_timeout(200)
     check('강사가 카메라를 끄면 창이 닫힘', s.evaluate("document.querySelector('.yjl-cam').hidden") and '카메라를 껐습니다' in s.locator('.yjl-log').inner_text())

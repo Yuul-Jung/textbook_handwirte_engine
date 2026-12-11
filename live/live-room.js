@@ -131,7 +131,7 @@ const camBtn = mk('카메라', 'yjl-camb'); camBtn.setAttribute('aria-pressed', 
 camBtn.title = '카메라(노트북 카메라·실물화상기)를 수강생에게 보여 줍니다. 초당 10장으로 보냅니다';
 const camSel = el('select', 'yjl-cam-sel'); camSel.hidden = true; camSel.setAttribute('aria-label', '카메라 고르기'); camSel.title = '보낼 카메라를 고릅니다';
 // 수강생용
-const camViewBtn = mk('강사 카메라 보기'); camViewBtn.hidden = true; camViewBtn.title = '숨긴 강사 카메라 창을 다시 보입니다';
+const camViewBtn = mk('호스트 카메라 보기'); camViewBtn.hidden = true; camViewBtn.title = '숨긴 호스트 카메라 창을 다시 보입니다';
 const listenBtn = mk('소리 듣기', 'yjl-attn'); listenBtn.setAttribute('aria-pressed', 'false'); listenBtn.hidden = true;
 const handBtn = mk('손들기'); handBtn.setAttribute('aria-pressed', 'false'); handBtn.hidden = true;
 const smicBtn = mk('내 마이크 켜기', ''); smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.hidden = true;
@@ -153,8 +153,8 @@ const frame = el('iframe', 'yjl-frame'); frame.title = '교재'; frame.src = sta
 const screenBox = el('div', 'yjl-screen'); screenBox.hidden = true; screenBox.setAttribute('aria-label', '강사 화면');
 screenBox.append(el('span', 'yjl-screen-tag', '강사 화면 · 두 번 누르면 전체 화면'));
 stage.style.position = 'relative'; stage.append(screenBox);
-const camBox = el('div', 'yjl-cam'); camBox.hidden = true; camBox.dataset.big = 'false'; camBox.setAttribute('aria-label', '강사 카메라');
-const camBar = el('div', 'yjl-cam-bar'); const camTag = el('b', '', '강사 카메라');
+const camBox = el('div', 'yjl-cam'); camBox.hidden = true; camBox.dataset.big = 'false'; camBox.setAttribute('aria-label', '호스트 카메라');
+const camBar = el('div', 'yjl-cam-bar'); const camTag = el('b', '', '호스트 카메라');
 const camBigBtn = mk('크게'); camBigBtn.className = ''; const camHideBtn = mk('숨기기'); camHideBtn.className = '';
 camBar.append(camTag, camBigBtn, camHideBtn); camBox.append(camBar); stage.append(camBox);
 const chat = el('aside', 'yjl-chat'); chat.setAttribute('aria-label', '채팅');
@@ -808,10 +808,10 @@ function camLayout() {
 }
 function camAttach(track, local) {
     camDetach();
-    camTrack = track; camTag.textContent = local ? '내 카메라 (수강생에게 보이는 모습)' : '강사 카메라';
+    camTrack = track; camTag.textContent = local ? '내 카메라 (수강생에게 보이는 모습)' : '호스트 카메라';
     const v = track.attach(); v.muted = true; v.playsInline = true; v.autoplay = true;
     camBox.append(v);
-    if (!local) { camBig = camTeacherBig; camHidden = false; addChat('', '강사가 카메라를 켰습니다. 오른쪽 아래 창을 두 번 누르면 크게·작게 바뀝니다.', false, true); }
+    if (!local) { camBig = camTeacherBig; camHidden = false; addChat('', '호스트가 카메라를 켰습니다. 오른쪽 아래 창을 두 번 누르면 크게·작게 바뀝니다.', false, true); }
     camLayout();
 }
 function camDetach(track) {
@@ -939,7 +939,7 @@ async function connect() {
     room.on(LK.RoomEvent.TrackUnsubscribed, track => {
         if (track.kind === 'audio') detachAudio(track);
         else if (track.source === LK.Track.Source.ScreenShare) detachScreen(track);
-        else if (track.source === LK.Track.Source.Camera) { if (track === camTrack) addChat('', '강사가 카메라를 껐습니다.', false, true); camDetach(track); }
+        else if (track.source === LK.Track.Source.Camera) { if (track === camTrack) addChat('', '호스트가 카메라를 껐습니다.', false, true); camDetach(track); }
     });
     // 강사가 브라우저의 '공유 중지'를 눌러도 단추 상태를 맞춘다
     room.on(LK.RoomEvent.LocalTrackUnpublished, pub => { if (pub.source === LK.Track.Source.ScreenShare && shareOn) { shareState(false); addChat('', '화면 공유를 멈췄습니다.', false, true); }
