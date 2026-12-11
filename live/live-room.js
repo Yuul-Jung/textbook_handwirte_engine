@@ -16,6 +16,8 @@ const LK = window.LivekitClient;
 const app = document.getElementById('yjl-app');
 if (!app || !LK) { document.body.textContent = '실시간 수업 화면을 불러오지 못했습니다.'; return; }
 const course = app.dataset.course, ajax = app.dataset.ajax, startUrl = app.dataset.start, engineUrl = app.dataset.engine, nonce = app.dataset.nonce || '';
+/* 칠판강의: 강좌 없이 판서노트만 쓰는 수업(나스 /live/?course=board). 교재 자리에는 빈 쪽이 오고, 판서노트가 늘 열려 칠판이 된다 */
+const isBoard = app.dataset.board === '1', leaveUrl = app.dataset.leave || startUrl;
 const isTeacherPage = app.dataset.teacher === '1';
 /* 한 계정(예: ondevice26)을 여러 명이 같이 쓰므로 기기마다 번호를 두고, 수강생은 이름을 한 번 적는다 */
 const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -28,14 +30,14 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 /* ---------- 화면 ---------- */
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const bar = el('header', 'yjl-bar');
-const title = el('strong', 'yjl-title', '판서 Live');
+const title = el('strong', 'yjl-title', isBoard ? '칠판강의' : '판서 Live');
 const dot = el('span', 'yjl-dot'); dot.dataset.state = 'off';
 const status = el('span', 'yjl-status', '연결 준비 중');
 const who = el('span', 'yjl-who', '');
 const people = el('span', 'yjl-people', '');
 const followBtn = el('button', 'yjl-btn', '강사 화면 따라가기'); followBtn.type = 'button'; followBtn.hidden = true;
 const chatBtn = el('button', 'yjl-btn', '채팅'); chatBtn.type = 'button'; chatBtn.setAttribute('aria-pressed', 'true');
-const leaveA = el('a', 'yjl-btn yjl-leave', '나가기'); leaveA.href = startUrl;
+const leaveA = el('a', 'yjl-btn yjl-leave', '나가기'); leaveA.href = leaveUrl;
 bar.append(title, dot, status, who, people, followBtn, chatBtn, leaveA);
 /* 음성·관리 화면 모양 (나스 플러그인을 고치지 않도록 여기서 넣는다) */
 const css = el('style'); css.textContent = `
@@ -152,7 +154,7 @@ const list = el('div', 'yjl-list');
 admin.append(adminHead, list);
 const main = el('div', 'yjl-main');
 const stage = el('div', 'yjl-stage');
-const frame = el('iframe', 'yjl-frame'); frame.title = '교재'; frame.src = startUrl; stage.append(frame);
+const frame = el('iframe', 'yjl-frame'); frame.title = isBoard ? '칠판' : '교재'; frame.src = startUrl; stage.append(frame);
 const screenBox = el('div', 'yjl-screen'); screenBox.hidden = true; screenBox.setAttribute('aria-label', '강사 화면');
 screenBox.append(el('span', 'yjl-screen-tag', '강사 화면 · 두 번 누르면 전체 화면'));
 stage.style.position = 'relative'; stage.append(screenBox);
@@ -295,6 +297,12 @@ function injectEngine() {
         st.textContent = 'html{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}.yja-ui,.yja-edge-tab{display:none!important}.yja-board-nav button:not(.yja-board-back){display:none!important}';
         d.head.append(st);
         try { fwin().YJA_LIVE_LENIENT = true; } catch {}
+    }
+    if (isBoard) {   // 칠판강의: 판서노트를 닫는 단추·교재 관련 단추를 감춘다(돌아갈 교재가 없음)
+        const st = d.createElement('style');
+        const U = 'html body .yja-ui.yja-ui.yja-ui.yja-ui.yja-ui';   // 도구함 자체 규칙보다 강하게
+        st.textContent = '.yja-board-back,' + U + ' .yja-board-top,' + U + ' button[aria-label="판서노트"],' + U + ' button[aria-label="부분판서"]{display:none!important}';
+        d.head.append(st);
     }
     const s = d.createElement('script'); s.src = engineUrl + '?t=' + Date.now(); s.referrerPolicy = 'no-referrer';
     d.head.append(s);
@@ -474,7 +482,10 @@ frame.addEventListener('load', () => {
 });
 function onEngine() {
     dockAttach();
-    if (role === 'teacher') { lastSnap = null; lastMap = new Map(); lastOrder = ''; lastRev = null; lastMeta = ''; teacherView(true); sendObj('ink', fullState() || { t: 'noop' }); }
+    if (role === 'teacher') {
+        if (isBoard && !boardOpen()) { const b = button('판서노트'); if (b) b.click(); }   // 칠판강의: 판서노트를 칠판으로 연다
+        lastSnap = null; lastMap = new Map(); lastOrder = ''; lastRev = null; lastMeta = ''; teacherView(true); sendObj('ink', fullState() || { t: 'noop' });
+    }
     else {
         const E = engine(); const b = button('읽기'); if (b) b.click();   // 수강생은 읽기(보기) 모드
         applyView(); scheduleApply();
@@ -955,7 +966,7 @@ function classOver(text) {
     try { if (shareOn) room.localParticipant.setScreenShareEnabled(false); } catch {}
     try { if (camOn) room.localParticipant.setCameraEnabled(false); } catch {}
     setTimeout(() => { try { room.disconnect(); } catch {} }, 800);
-    setTimeout(() => { location.href = startUrl; }, 4000);
+    setTimeout(() => { location.href = leaveUrl; }, 4000);
 }
 endBtn.onclick = async () => {
     if (!confirm('수업을 끝낼까요?\n수강생 화면이 모두 닫히고, 강좌 화면의 "수업 중" 표시가 꺼집니다.')) return;

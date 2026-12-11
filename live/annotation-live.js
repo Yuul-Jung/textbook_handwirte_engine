@@ -2664,6 +2664,15 @@ const edgeCss = `
 .yja-ui.yja-ui.yja-ui[data-dock=top] .yja-pin[aria-pressed=true]::before{background:#fff!important;border-color:#fff!important}
 .yja-edge-tab[data-dock=top]{background:rgba(120,120,128,.55)!important;opacity:1;top:3px!important;height:6px!important;border-radius:3px!important}
 .yja-edge-tab[data-dock=top]::after{display:none}
+/* v73: 위쪽 도구함이 펼쳐져 있으면 판서노트 위쪽 줄(쪽 고르기·새 판서노트·저장)을 도구함 아래로 내린다(가려지지 않게) */
+html:has(.yja-ui[data-dock=top][data-yja-edge-open=true]:not([data-collapsed=true])) .yja-board-nav{top:52px!important;margin-top:52px!important}
+/* v73: 판서노트 위쪽 줄 색 — 보라 계열을 빼고 도구함(맥 모양)과 같은 옅은 회색·주황으로 */
+html .yja-board-nav{background:#f6f6f6!important;border-color:rgba(0,0,0,.12)!important;color:#1d1d1f!important}
+html .yja-board-nav :is(button,select,input){border-color:rgba(0,0,0,.2)!important;color:#1d1d1f}
+html .yja-board-nav button:hover:not(:disabled){background:#fff1e3!important}
+html .yja-board-nav button[aria-label='새 판서노트']{background:#f7821b!important;border-color:#f7821b!important;color:#fff!important}
+html .yja-board-nav :focus-visible{outline-color:#f7821b!important}
+html .yja-board-nav .yja-board-label,html .yja-board-nav strong{color:#8a3d1f!important}
 /* v71: 고정 단추 */
 .yja-ui .yja-pin{font-size:11px}
 .yja-ui .yja-pin::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid currentColor;margin-right:3px;vertical-align:middle}
