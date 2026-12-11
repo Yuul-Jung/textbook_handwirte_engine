@@ -70,6 +70,10 @@ const css = el('style'); css.textContent = `
 .yjl-screen video{width:100%;height:100%;object-fit:contain;background:#111317}
 .yjl-cam{position:absolute;right:14px;bottom:14px;width:288px;aspect-ratio:16/9;z-index:6;background:#111317;border:2px solid #8a3d1f;border-radius:10px;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.35);touch-action:none;cursor:grab}
 .yjl-cam[hidden]{display:none}
+.yjl-cam-rs{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none;background:linear-gradient(135deg,transparent 50%,rgba(255,255,255,.75) 50%,rgba(255,255,255,.75) 58%,transparent 58%,transparent 70%,rgba(255,255,255,.75) 70%,rgba(255,255,255,.75) 78%,transparent 78%)}
+.yjl-cam[data-big=true] .yjl-cam-rs,.yjl-cam[data-big=true] .yjl-cam-pct{display:none}
+.yjl-cam-pct{font:inherit;font-size:11px;padding:1px 2px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,26,.55);color:#fff;max-width:64px}
+.yjl-cam[data-narrow=true] .yjl-cam-bar b{display:none}
 .yjl-cam[data-big=true]{inset:0;width:auto;height:auto;aspect-ratio:auto;border-radius:0;border:0;box-shadow:none;cursor:default}
 .yjl-cam video{width:100%;height:100%;object-fit:contain;display:block;background:#111317}
 .yjl-cam-bar{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:4px;padding:4px 6px;background:linear-gradient(rgba(20,22,26,.75),rgba(20,22,26,0));color:#f1ece4;font-size:12px}
@@ -172,7 +176,11 @@ focusAuto.title = '누르면 직접 초점(막대로 가까이·멀리)으로 �
 const focusRange = el('input'); focusRange.type = 'range'; focusRange.hidden = true; focusRange.setAttribute('aria-label', '초점 거리');
 focusRange.title = '왼쪽 = 가까이, 오른쪽 = 멀리';
 focusBox.append(focusAuto, focusRange);
-camBar.append(camTag, focusBox, camBigBtn, camHideBtn); camBox.append(camBar); stage.append(camBox);
+/* 작은 창 크기: 교재 화면 폭의 몇 %인지 고르거나(목록), 오른쪽 아래 모서리를 끌어 마음대로 */
+const CAM_PCTS = [15, 20, 30, 40, 50, 70];
+const camPctSel = el('select', 'yjl-cam-pct'); camPctSel.setAttribute('aria-label', '카메라 창 크기'); camPctSel.title = '작은 창 크기(교재 화면 폭의 %)';
+const camRs = el('div', 'yjl-cam-rs'); camRs.title = '끌어서 크기 바꾸기'; camRs.setAttribute('aria-hidden', 'true');
+camBar.append(camTag, focusBox, camPctSel, camBigBtn, camHideBtn); camBox.append(camBar, camRs); stage.append(camBox);
 const chat = el('aside', 'yjl-chat'); chat.setAttribute('aria-label', '채팅');
 const log = el('div', 'yjl-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
 const form = el('form', 'yjl-form');
@@ -829,8 +837,21 @@ function camLayout() {
     camBigBtn.title = camBig ? '오른쪽 아래 작은 창으로' : '교재 자리를 덮어 크게' + (role === 'teacher' ? ' (수강생 화면도 크게)' : '');
     camHideBtn.hidden = role === 'teacher';
     camViewBtn.hidden = !(has && camHidden);
-    if (!camBig) { camBox.style.left = camBox.style.top = ''; if (camPos) { camBox.style.right = 'auto'; camBox.style.bottom = 'auto'; camBox.style.left = camPos.x + 'px'; camBox.style.top = camPos.y + 'px'; } else { camBox.style.right = camBox.style.bottom = ''; } }
-    else { camBox.style.left = camBox.style.top = camBox.style.right = camBox.style.bottom = ''; }
+    if (!camBig) {
+        const sw = stage.clientWidth || 1, sh = stage.clientHeight || 1;
+        let w = Math.round(sw * camPct / 100), h = Math.round(w * 9 / 16);
+        if (h > sh - 8) { h = sh - 8; w = Math.round(h * 16 / 9); }
+        camBox.style.width = w + 'px';
+        camBox.dataset.narrow = String(w < 240);
+        if (camPos) {   // 위치는 교재 화면 안에서의 비율로 기억(창 크기가 바뀌어도 그 자리)
+            const x = Math.round(Math.max(0, Math.min(sw - w, camPos.rx * (sw - w)))), y = Math.round(Math.max(0, Math.min(sh - h, camPos.ry * (sh - h))));
+            camBox.style.right = 'auto'; camBox.style.bottom = 'auto'; camBox.style.left = x + 'px'; camBox.style.top = y + 'px';
+        } else { camBox.style.left = camBox.style.top = camBox.style.right = camBox.style.bottom = ''; }
+        const v = String(Math.round(camPct));
+        if (![...camPctSel.options].some(o => o.value === v)) camPctSel.replaceChildren(...[...new Set([...CAM_PCTS, Math.round(camPct)])].sort((a, b) => a - b).map(n => { const o = el('option', '', n + '%'); o.value = String(n); return o; }));
+        camPctSel.value = v;
+    }
+    else { camBox.style.left = camBox.style.top = camBox.style.right = camBox.style.bottom = camBox.style.width = ''; }
 }
 /* 카메라 창 이름 = 강사 접속 아이디(나스 로그인 아이디). 서버가 강사 열쇠에 실어 준다(없으면 표시 이름) */
 const loginOf = p => { try { return JSON.parse(p?.metadata || '{}').login || ''; } catch { return ''; } };
@@ -937,22 +958,40 @@ camHideBtn.onclick = e => { e.stopPropagation(); camHidden = true; camLayout(); 
 camViewBtn.onclick = () => { camHidden = false; camLayout(); };
 camBox.addEventListener('dblclick', e => { if (e.target.closest('button')) return; camToggleBig(); });
 /* 작은 창은 끌어서 옮긴다(교재를 가리지 않게) */
-let camPos = null, camDrag = null;
+/* 작은 창: 아무 곳이나 끌면 옮기고, 오른쪽 아래 모서리를 끌면 크기를 바꾼다. 위치·크기는 이 브라우저에 기억 */
+const CAM_KEY = 'yjl-cam-view';
+let camPos = null, camPct = 20, camDrag = null;
+try { const v = JSON.parse(localStorage.getItem(CAM_KEY) || '{}'); if (v.pct >= 10 && v.pct <= 95) camPct = v.pct; if (v.pos && isFinite(v.pos.rx) && isFinite(v.pos.ry)) camPos = v.pos; } catch {}
+const camSave = () => { try { localStorage.setItem(CAM_KEY, JSON.stringify({ pct: Math.round(camPct * 10) / 10, pos: camPos })); } catch {} };
 camBox.addEventListener('pointerdown', e => {
-    if (camBig || e.button !== 0 || e.target.closest('button')) return;
+    if (camBig || e.button !== 0 || e.target.closest('button,select,input')) return;
     const r = camBox.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-    camDrag = { id: e.pointerId, dx: e.clientX - r.left, dy: e.clientY - r.top, sr };
-    camBox.setPointerCapture(e.pointerId); camBox.style.cursor = 'grabbing';
+    camDrag = { id: e.pointerId, mode: e.target === camRs ? 'size' : 'move', dx: e.clientX - r.left, dy: e.clientY - r.top, left: r.left - sr.left, top: r.top - sr.top, sr };
+    camBox.setPointerCapture(e.pointerId); if (camDrag.mode === 'move') camBox.style.cursor = 'grabbing';
+    e.preventDefault();
 });
 camBox.addEventListener('pointermove', e => {
     if (!camDrag || e.pointerId !== camDrag.id) return;
-    const sr = camDrag.sr, w = camBox.offsetWidth, h = camBox.offsetHeight;
-    camPos = { x: Math.max(0, Math.min(sr.width - w, e.clientX - sr.left - camDrag.dx)), y: Math.max(0, Math.min(sr.height - h, e.clientY - sr.top - camDrag.dy)) };
+    const sr = camDrag.sr;
+    if (camDrag.mode === 'size') {   // 왼쪽 위 모서리는 그대로, 16:9 유지
+        const maxW = Math.min(sr.width - camDrag.left, (sr.height - camDrag.top) * 16 / 9);
+        const w = Math.max(sr.width * 0.1, Math.min(maxW, e.clientX - sr.left - camDrag.left));
+        camPct = w / sr.width * 100;
+        const h = w * 9 / 16;
+        camPos = { rx: sr.width - w > 0 ? camDrag.left / (sr.width - w) : 0, ry: sr.height - h > 0 ? camDrag.top / (sr.height - h) : 0 };
+    } else {
+        const w = camBox.offsetWidth, h = camBox.offsetHeight;
+        const x = Math.max(0, Math.min(sr.width - w, e.clientX - sr.left - camDrag.dx)), y = Math.max(0, Math.min(sr.height - h, e.clientY - sr.top - camDrag.dy));
+        camPos = { rx: sr.width - w > 0 ? x / (sr.width - w) : 0, ry: sr.height - h > 0 ? y / (sr.height - h) : 0 };
+    }
     camLayout();
 });
-const camDragEnd = e => { if (camDrag && e.pointerId === camDrag.id) { camDrag = null; camBox.style.cursor = ''; } };
+const camDragEnd = e => { if (camDrag && e.pointerId === camDrag.id) { camDrag = null; camBox.style.cursor = ''; camSave(); } };
 camBox.addEventListener('pointerup', camDragEnd); camBox.addEventListener('pointercancel', camDragEnd);
-addEventListener('resize', () => { if (camPos) { camPos = null; camLayout(); } });
+camPctSel.addEventListener('pointerdown', e => e.stopPropagation());
+camPctSel.addEventListener('dblclick', e => e.stopPropagation());
+camPctSel.onchange = () => { camPct = Number(camPctSel.value) || 20; camLayout(); camSave(); };
+addEventListener('resize', () => camLayout());
 
 /* ---------- 칠판강의: 지난 칠판 목록·불러오기 (강사) ---------- */
 let boardNames = [];
