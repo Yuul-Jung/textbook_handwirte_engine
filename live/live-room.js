@@ -73,6 +73,9 @@ const css = el('style'); css.textContent = `
 .yjl-cam-bar b{flex:1;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .yjl-cam-bar button{font:inherit;font-size:11px;padding:2px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,26,.55);color:#fff;cursor:pointer}
 .yjl-cam-bar button:hover{background:#8a3d1f;border-color:#8a3d1f}
+.yjl-focus{display:flex;align-items:center;gap:4px}.yjl-focus[hidden]{display:none}
+.yjl-focus input[type=range]{width:110px;accent-color:#e0a07a}.yjl-focus input[hidden]{display:none}
+.yjl-cam-bar button[aria-pressed=true]{background:#8a3d1f;border-color:#8a3d1f}
 .yjl-cam-sel{max-width:200px;font-size:12px;padding:3px 4px;border-radius:6px;border:1px solid #d8ccb8;background:#fffdf9;color:#2a1f14}
 .yjl-cam-sel[hidden]{display:none}
 .yjl-camb[aria-pressed=true]{background:#8a3d1f;border-color:#8a3d1f;color:#fff}
@@ -156,7 +159,14 @@ stage.style.position = 'relative'; stage.append(screenBox);
 const camBox = el('div', 'yjl-cam'); camBox.hidden = true; camBox.dataset.big = 'false'; camBox.setAttribute('aria-label', '카메라');
 const camBar = el('div', 'yjl-cam-bar'); const camTag = el('b', '', '카메라');
 const camBigBtn = mk('크게'); camBigBtn.className = ''; const camHideBtn = mk('숨기기'); camHideBtn.className = '';
-camBar.append(camTag, camBigBtn, camHideBtn); camBox.append(camBar); stage.append(camBox);
+/* 초점(강사만, 카메라가 초점 조정을 지원할 때만 보임): '자동' 단추를 끄면 막대로 직접 맞춘다 */
+const focusBox = el('span', 'yjl-focus'); focusBox.hidden = true;
+const focusAuto = mk('초점 자동'); focusAuto.className = ''; focusAuto.setAttribute('aria-pressed', 'true');
+focusAuto.title = '누르면 직접 초점(막대로 가까이·멀리)으로 바뀝니다';
+const focusRange = el('input'); focusRange.type = 'range'; focusRange.hidden = true; focusRange.setAttribute('aria-label', '초점 거리');
+focusRange.title = '왼쪽 = 가까이, 오른쪽 = 멀리';
+focusBox.append(focusAuto, focusRange);
+camBar.append(camTag, focusBox, camBigBtn, camHideBtn); camBox.append(camBar); stage.append(camBox);
 const chat = el('aside', 'yjl-chat'); chat.setAttribute('aria-label', '채팅');
 const log = el('div', 'yjl-log'); log.setAttribute('role', 'log'); log.setAttribute('aria-live', 'polite');
 const form = el('form', 'yjl-form');
@@ -839,7 +849,7 @@ function camState(on) {
     camOn = on;
     camBtn.textContent = on ? '카메라 켜짐 · 끄기' : '카메라';
     camBtn.setAttribute('aria-pressed', String(on));
-    if (!on) { camSel.hidden = true; camDetach(); }
+    if (!on) { camSel.hidden = true; focusBox.hidden = true; camDetach(); }
     if (role === 'teacher' && !ended) setStatus('수업 중 (판서' + (micOn ? '·음성' : '') + (shareOn ? '·화면' : '') + (on ? '·카메라' : '') + ' 송출)', 'on');
 }
 async function setCam(on) {
@@ -857,15 +867,51 @@ async function setCam(on) {
     }
     camBtn.disabled = false;
     camState(on);
-    if (on) { camList(); sendObj('ctl', { t: 'cam', big: camBig }); addChat('', '카메라를 켰습니다(초당 ' + CAM_FPS + '장). 창의 "크게"를 누르면 수강생 화면에도 크게 보입니다.', false, true); }
+    if (on) { camList(); focusSetup(); sendObj('ctl', { t: 'cam', big: camBig }); addChat('', '카메라를 켰습니다(초당 ' + CAM_FPS + '장). 창의 "크게"를 누르면 수강생 화면에도 크게 보입니다.', false, true); }
 }
 camBtn.onclick = () => setCam(!camOn);
 camSel.onchange = async () => {
     if (!room || !camOn) return;
     try { await room.switchActiveDevice('videoinput', camSel.value); }
     catch (e) { addChat('', '카메라를 바꾸지 못했습니다: ' + (e?.message || e), false, true); }
+    setTimeout(focusSetup, 300);
 };
 navigator.mediaDevices?.addEventListener?.('devicechange', () => { if (camOn) camList(); });
+/* ---------- 카메라 초점 ----------
+   브라우저가 카메라의 초점 기능(focusMode·focusDistance)을 알려 줄 때만 쓴다(웹캠·실물화상기마다 다름).
+   자동 초점이 보드 글자 대신 손에 맞춰질 때 '초점 자동'을 끄고 막대로 고정한다. */
+const camMst = () => { const t = room?.localParticipant?.getTrackPublication?.(LK.Track.Source.Camera)?.track || (camOn ? camTrack : null); return t?.mediaStreamTrack || null; };
+function focusSetup() {
+    const mst = camMst();
+    let caps = {}; try { caps = mst?.getCapabilities?.() || {}; } catch {}
+    const modes = caps.focusMode || [], fd = caps.focusDistance;
+    const can = !!(mst && fd && fd.max > fd.min && modes.includes('manual'));
+    focusBox.hidden = !can || role !== 'teacher';
+    if (!can) return;
+    let st = {}; try { st = mst.getSettings?.() || {}; } catch {}
+    focusRange.min = fd.min; focusRange.max = fd.max; focusRange.step = fd.step || ((fd.max - fd.min) / 100);
+    focusRange.value = st.focusDistance ?? fd.min;
+    const auto = st.focusMode !== 'manual';
+    focusAuto.setAttribute('aria-pressed', String(auto)); focusAuto.textContent = auto ? '초점 자동' : '초점 직접';
+    focusRange.hidden = auto;
+}
+async function focusApply(c) {
+    const mst = camMst(); if (!mst) return;
+    try { await mst.applyConstraints({ advanced: [c] }); }
+    catch (e) { addChat('', '이 카메라는 초점을 바꿀 수 없습니다: ' + (e?.message || e), false, true); }
+}
+focusAuto.onclick = async e => {
+    e.stopPropagation();
+    const auto = focusAuto.getAttribute('aria-pressed') !== 'true';
+    if (auto) { let modes = []; try { modes = camMst()?.getCapabilities?.().focusMode || []; } catch {}
+        await focusApply({ focusMode: modes.includes('continuous') ? 'continuous' : 'single-shot' }); }
+    else await focusApply({ focusMode: 'manual', focusDistance: Number(focusRange.value) });
+    focusAuto.setAttribute('aria-pressed', String(auto)); focusAuto.textContent = auto ? '초점 자동' : '초점 직접';
+    focusRange.hidden = auto;
+};
+let focusT = 0;
+focusRange.addEventListener('input', () => { clearTimeout(focusT); focusT = setTimeout(() => focusApply({ focusMode: 'manual', focusDistance: Number(focusRange.value) }), 60); });
+for (const ev of ['pointerdown', 'dblclick']) { focusBox.addEventListener(ev, e => e.stopPropagation()); }
 function camToggleBig() {
     camBig = !camBig; camLayout();
     if (role === 'teacher') { camTeacherBig = camBig; if (camOn) sendObj('ctl', { t: 'cam', big: camBig }); }

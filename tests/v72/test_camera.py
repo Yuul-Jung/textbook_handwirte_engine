@@ -75,6 +75,28 @@ with sync_playwright() as pw:
     if SHOT: p.screenshot(path=str(SHOT / 'v72_teacher_big.png'))
     p.locator('.yjl-cam-bar button', has_text='작게').click(); p.wait_for_timeout(200)
     if SHOT: p.screenshot(path=str(SHOT / 'v72_teacher_small.png'))
+    fc0 = p.evaluate("(()=>{const c=window.__room._cam.getCapabilities?.()||{};return !!(c.focusDistance&&c.focusDistance.max>c.focusDistance.min&&(c.focusMode||[]).includes('manual'))})()")
+    check('초점 조절은 카메라가 초점 기능을 알려 줄 때만 보임', p.evaluate("document.querySelector('.yjl-focus').hidden") == (not fc0), 'Chromium 가짜 카메라 초점 기능: ' + str(fc0))
+    cam.click(); p.wait_for_timeout(500)
+    # 초점 기능이 있는 카메라(가짜): focusMode·focusDistance를 알려 주고 applyConstraints를 기록
+    p.evaluate('''(()=>{const P=MediaStreamTrack.prototype;window.__fc=[];const st={focusMode:'continuous',focusDistance:0.3};
+      P.getCapabilities=function(){return {focusMode:['manual','single-shot','continuous'],focusDistance:{min:0.1,max:1.5,step:0.01}}};
+      P.getSettings=function(){return {...st}}; P.applyConstraints=async function(c){window.__fc.push(c);Object.assign(st,c.advanced[0]);};})()''')
+    cam.click(); p.wait_for_timeout(1200)
+    fa = p.locator('.yjl-focus button')
+    check('초점 기능이 있으면 "초점 자동" 단추가 보임', not p.evaluate("document.querySelector('.yjl-focus').hidden") and fa.inner_text() == '초점 자동' and not p.locator('.yjl-focus input').is_visible())
+    fa.click(); p.wait_for_timeout(200)
+    check('누르면 직접 초점 + 막대', fa.inner_text() == '초점 직접' and p.locator('.yjl-focus input').is_visible() and p.evaluate("window.__fc.at(-1).advanced[0].focusMode") == 'manual')
+    p.evaluate("(()=>{const r=document.querySelector('.yjl-focus input');r.value='0.8';r.dispatchEvent(new Event('input'))})()"); p.wait_for_timeout(300)
+    check('막대를 움직이면 초점 거리가 바뀜', p.evaluate("window.__fc.at(-1).advanced[0]") == {'focusMode': 'manual', 'focusDistance': 0.8}, p.evaluate("window.__fc.at(-1)"))
+    r0 = p.evaluate("(()=>{const r=document.querySelector('.yjl-cam').getBoundingClientRect();return [r.left,r.top]})()")
+    ib = p.evaluate("(()=>{const r=document.querySelector('.yjl-focus input').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()")
+    p.mouse.move(*ib); p.mouse.down(); p.mouse.move(ib[0] - 40, ib[1] - 200, steps=5); p.mouse.up(); p.wait_for_timeout(200)
+    r1 = p.evaluate("(()=>{const r=document.querySelector('.yjl-cam').getBoundingClientRect();return [r.left,r.top]})()")
+    check('막대를 끌어도 창은 움직이지 않음', r0 == r1, (r0, r1))
+    if SHOT: p.screenshot(path=str(SHOT / 'v72_focus.png'))
+    fa.click(); p.wait_for_timeout(200)
+    check('다시 누르면 자동 초점으로', fa.inner_text() == '초점 자동' and p.evaluate("window.__fc.at(-1).advanced[0].focusMode") == 'continuous')
     cam.click(); p.wait_for_timeout(500)
     check('다시 누르면 카메라 끔·창 닫힘', p.evaluate("window.__camCalls.at(-1).on") is False and p.evaluate("document.querySelector('.yjl-cam').hidden") and p.evaluate("window.__room._cam") is None)
     # ---- 수강생 ----
