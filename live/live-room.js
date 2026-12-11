@@ -18,6 +18,7 @@ if (!app || !LK) { document.body.textContent = '실시간 수업 화면을 불�
 const course = app.dataset.course, ajax = app.dataset.ajax, startUrl = app.dataset.start, engineUrl = app.dataset.engine, nonce = app.dataset.nonce || '';
 /* 칠판강의: 강좌 없이 판서노트만 쓰는 수업(나스 /live/?course=board). 교재 자리에는 빈 쪽이 오고, 판서노트가 늘 열려 칠판이 된다 */
 const isBoard = app.dataset.board === '1', leaveUrl = app.dataset.leave || startUrl;
+const boardOf = path => { const m = /[?&]s=(\d+)/.exec(path || ''); return m ? m[1] : ''; };
 const isTeacherPage = app.dataset.teacher === '1';
 /* 한 계정(예: ondevice26)을 여러 명이 같이 쓰므로 기기마다 번호를 두고, 수강생은 이름을 한 번 적는다 */
 const store = { get: k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -142,7 +143,10 @@ const handBtn = mk('손들기'); handBtn.setAttribute('aria-pressed', 'false'); 
 const smicBtn = mk('내 마이크 켜기', ''); smicBtn.setAttribute('aria-pressed', 'false'); smicBtn.hidden = true;
 const viewBtn = mk('교재 보기'); viewBtn.hidden = true; viewBtn.title = '강사 화면과 교재를 바꿔 봅니다';
 bar.insertBefore(micBtn, followBtn); bar.insertBefore(meter, followBtn); bar.insertBefore(shareBtn, followBtn); bar.insertBefore(camBtn, followBtn); bar.insertBefore(camSel, followBtn); bar.insertBefore(snapBtn, followBtn); bar.insertBefore(showBtn, followBtn); bar.insertBefore(adminBtn, followBtn);
-bar.insertBefore(attA, followBtn); bar.insertBefore(endBtn, followBtn);
+/* 칠판강의(강사): 지난 칠판 불러오기 — 수업마다 저절로 저장된 칠판을 '날짜_번호'(예: 2026-12-11_1)로 골라 다시 연다 */
+const boardSel = el('select', 'yjl-cam-sel'); boardSel.hidden = true; boardSel.setAttribute('aria-label', '지난 칠판 불러오기');
+boardSel.title = '지난 칠판강의 판서를 불러옵니다(수강생 화면도 같이 바뀜)';
+bar.insertBefore(attA, followBtn); bar.insertBefore(boardSel, followBtn); bar.insertBefore(endBtn, followBtn);
 bar.insertBefore(listenBtn, followBtn); bar.insertBefore(handBtn, followBtn); bar.insertBefore(smicBtn, followBtn); bar.insertBefore(viewBtn, followBtn); bar.insertBefore(camViewBtn, followBtn);
 const audioBox = el('div'); audioBox.hidden = true;
 const admin = el('aside', 'yjl-admin'); admin.setAttribute('aria-label', '참여자 관리'); admin.hidden = true;
@@ -472,6 +476,7 @@ let scrollTimer = 0, userScrolled = false;
 frame.addEventListener('load', () => {
     dockObs?.disconnect(); dockObs = null; dockPanel = null; setDockExt(0);   // v66: 새 쪽은 원래 폭에서 시작
     injectEngine();
+    if (isBoard && role === 'teacher' && !boardSel.hidden) boardList();   // 지금 보는 칠판 이름(제목) 갱신
     try {
         fwin().addEventListener('scroll', () => {
             if (role === 'teacher') { clearTimeout(scrollTimer); scrollTimer = setTimeout(() => teacherView(), 120); }
@@ -949,6 +954,34 @@ const camDragEnd = e => { if (camDrag && e.pointerId === camDrag.id) { camDrag =
 camBox.addEventListener('pointerup', camDragEnd); camBox.addEventListener('pointercancel', camDragEnd);
 addEventListener('resize', () => { if (camPos) { camPos = null; camLayout(); } });
 
+/* ---------- 칠판강의: 지난 칠판 목록·불러오기 (강사) ---------- */
+let boardNames = [];
+async function boardList() {
+    if (!isBoard || role !== 'teacher') return;
+    try {
+        const r = await fetch(ajax + '?action=yj_live_board_list&_wpnonce=' + encodeURIComponent(nonce), { credentials: 'same-origin', cache: 'no-store' });
+        const d = await r.json(); boardNames = Array.isArray(d.boards) ? d.boards : [];
+    } catch { boardNames = []; }
+    const cur = boardOf(framePath()) || boardOf(startUrl);
+    const head = el('option', '', '지난 칠판 불러오기'); head.value = ''; head.disabled = true;
+    boardSel.replaceChildren(head, ...boardNames.map(b => {
+        const o = el('option', '', b.name + ' (' + b.time + (b.now ? ' · 이번 수업' : '') + ')' + (String(b.s) === cur ? ' ✓ 보는 중' : ''));
+        o.value = String(b.s); return o;
+    }));
+    boardSel.value = '';
+    const now = boardNames.find(b => String(b.s) === cur);
+    title.textContent = '칠판강의' + (now ? ' · ' + now.name : '');
+}
+boardSel.addEventListener('focus', boardList);
+boardSel.addEventListener('mousedown', () => { if (!boardNames.length) boardList(); });
+boardSel.onchange = () => {
+    const s = boardSel.value; if (!s) return;
+    const b = boardNames.find(x => String(x.s) === s);
+    try { fwin().location.assign('/live/board/?s=' + encodeURIComponent(s)); } catch {}
+    addChat('', (b ? b.name : '지난 칠판') + ' 칠판을 열었습니다. 이어서 쓰면 그 칠판에 저장됩니다.', false, true);
+    setTimeout(boardList, 1500);
+};
+
 /* ---------- 수업 중 신호·출석 (20초마다) ---------- */
 let ended = false;
 function beat(state) {
@@ -1054,7 +1087,7 @@ async function connect() {
         setInterval(teacherTick, 250); setInterval(() => teacherView(), 1000); setInterval(teacherPen, 80); setInterval(teacherLaser, 50);
         setInterval(() => teacherView(true), 5000);        // 늦게 들어온 수강생도 따라오도록 5초마다 현재 화면 알림
         if (engineReady) onEngine();
-        micBtn.hidden = false; adminBtn.hidden = false; admin.hidden = false; endBtn.hidden = false;
+        micBtn.hidden = false; adminBtn.hidden = false; admin.hidden = false; endBtn.hidden = false; if (isBoard) { boardSel.hidden = false; boardList(); }
         shareBtn.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);   // 휴대폰 등 화면 공유가 안 되는 기기는 숨김
         camBtn.hidden = !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
         if (nonce) { attA.hidden = false; attA.href = ajax + '?action=yj_live_attendance&course=' + encodeURIComponent(course) + '&_wpnonce=' + encodeURIComponent(nonce); }

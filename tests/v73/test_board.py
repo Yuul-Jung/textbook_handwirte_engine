@@ -40,10 +40,10 @@ def page(role):
 .yjl-main{flex:1;display:flex;min-height:0}.yjl-stage{flex:1;display:flex;min-width:0;overflow:hidden}.yjl-frame{flex:1;border:0;min-width:0}
 .yjl-chat{width:300px;display:flex;flex-direction:column}.yjl-chat[hidden]{display:none}.yjl-log{flex:1;overflow:auto}
 .yjl-form{display:flex;gap:6px;padding:8px}.yjl-form input{flex:1;min-width:0}</style></head><body>
-<div id="yjl-app" data-course="board" data-ajax="/__ajax" data-start="/__board.html" data-leave="/learn/" data-board="1" data-engine="/__engine.js" data-nonce="" data-teacher="@T@"></div>
+<div id="yjl-app" data-course="board" data-ajax="/__ajax" data-start="/__board.html?s=1796999000" data-leave="/learn/" data-board="1" data-engine="/__engine.js" data-nonce="" data-teacher="@T@"></div>
 <script>try{localStorage.setItem('yjl-nick','학생')}catch(e){}
 @LK@
-const of=fetch;window.fetch=async(u,o)=>{u=String(u);if(u.includes('yj_live_token'))return new Response(JSON.stringify({role:'@R@',name:'@N@',login:'',url:'wss://x',token:'t'}),{status:200});if(u.startsWith('/__ajax'))return new Response('{}',{status:200});return of(u,o);};</script>
+const of=fetch;window.fetch=async(u,o)=>{u=String(u);if(u.includes('yj_live_token'))return new Response(JSON.stringify({role:'@R@',name:'@N@',login:'',url:'wss://x',token:'t'}),{status:200});if(u.includes('yj_live_board_list'))return new Response(JSON.stringify({boards:[{s:1796999000,name:'2026-12-11_2',time:'23:43',now:true},{s:1796990000,name:'2026-12-11_1',time:'21:13',now:false}]}),{status:200});if(u.startsWith('/__ajax'))return new Response('{}',{status:200});return of(u,o);};</script>
 <script src="/__room.js"></script></body></html>'''.replace('@T@', '1' if role == 'teacher' else '0').replace('@LK@', FAKE_LK).replace('@R@', role).replace('@N@', '강사' if role == 'teacher' else '학생')
 res = []
 def check(n, ok, d=''): res.append(bool(ok)); print(('통과 ' if ok else '실패 ') + n + (' · ' + str(d) if d != '' else ''))
@@ -58,7 +58,7 @@ with sync_playwright() as pw:
     p = c.new_page(); p.on('pageerror', lambda e: errs.append(str(e)))
     p.goto(BASE + '/__teacher.html'); p.wait_for_timeout(5000)
     f = [x for x in p.frames if '__board' in x.url][0]
-    check('제목이 칠판강의', p.locator('.yjl-title').inner_text() == '칠판강의')
+    check('제목이 칠판강의', p.locator('.yjl-title').inner_text().startswith('칠판강의'))
     check('나가기는 교육자료 첫 화면으로', p.locator('.yjl-leave').get_attribute('href') == '/learn/')
     check('판서 엔진이 켜짐', f.evaluate("!!window.YJA_LIVE_ENGINE"))
     check('강사 화면에서 판서노트(칠판)가 저절로 열림', f.evaluate("(()=>{const b=document.querySelector('.yja-board');return !!b&&!b.hidden})()"))
@@ -73,13 +73,26 @@ with sync_playwright() as pw:
     nav = f.evaluate("(()=>{const n=document.querySelector('.yja-board-nav').getBoundingClientRect(),u=document.querySelector('.yja-ui').getBoundingClientRect();return [Math.round(n.top),Math.round(u.bottom)]})()")
     check('판서노트 위쪽 줄(쪽 고르기·저장)이 도구함에 가려지지 않음', nav[0] >= nav[1], nav)
     if SHOT: p.screenshot(path=str(SHOT / 'v73_board_teacher.png'))
+    sel = p.locator('select[aria-label="지난 칠판 불러오기"]')
+    check('강사 화면에 지난 칠판 불러오기 목록', sel.is_visible())
+    p.wait_for_timeout(500)
+    opts = p.evaluate("[...document.querySelectorAll('select[aria-label=\"지난 칠판 불러오기\"] option')].map(o=>o.textContent)")
+    check('이름은 날짜_번호, 이번 수업·보는 중 표시', opts[1:] == ['2026-12-11_2 (23:43 · 이번 수업) ✓ 보는 중', '2026-12-11_1 (21:13)'], opts)
+    check('제목에 지금 칠판 이름', p.locator('.yjl-title').inner_text() == '칠판강의 · 2026-12-11_2')
+    p.route(BASE + '/live/board/*', lambda r: r.fulfill(body=BOARD, content_type='text/html; charset=utf-8'))
+    sel.select_option('1796990000'); p.wait_for_timeout(4000)
+    f2 = [x for x in p.frames if 's=1796990000' in x.url]
+    check('고르면 그 칠판(지난 수업)으로 바뀜', bool(f2) and f2[0].evaluate("(()=>{const b=document.querySelector('.yja-board');return !!b&&!b.hidden})()"))
+    check('제목이 고른 칠판 이름으로', p.locator('.yjl-title').inner_text() == '칠판강의 · 2026-12-11_1', p.locator('.yjl-title').inner_text())
+    check('채팅에 불러온 칠판 알림', '2026-12-11_1 칠판을 열었습니다' in p.locator('.yjl-log').inner_text())
+    if SHOT: p.screenshot(path=str(SHOT / 'v73_board_load.png'))
     # ---- 수강생 ----
     s = c.new_page(); s.on('pageerror', lambda e: errs.append(str(e)))
     s.goto(BASE + '/__student.html'); s.wait_for_timeout(5000)
     sf = [x for x in s.frames if '__board' in x.url][0]
     check('수강생 화면도 제목 칠판강의', s.locator('.yjl-title').inner_text() == '칠판강의')
     s.evaluate("""(()=>{const teacher={identity:'T',name:'강사',metadata:JSON.stringify({role:'teacher'})};
-      window.__room.emit('dataReceived',new TextEncoder().encode('0'+JSON.stringify({t:'view',path:'/__board.html',y:0,sy:0,w:1300,h:830,board:true})),teacher,0,'view');})()""")
+      window.__room.emit('dataReceived',new TextEncoder().encode('0'+JSON.stringify({t:'view',path:'/__board.html?s=1796999000',y:0,sy:0,w:1300,h:830,board:true})),teacher,0,'view');})()""")
     s.wait_for_timeout(1500)
     check('강사가 칠판을 열면 수강생 화면도 칠판', sf.evaluate("(()=>{const b=document.querySelector('.yja-board');return !!b&&!b.hidden})()"))
     check('수강생 화면에 교재로 돌아가기 단추 없음', sf.evaluate("(()=>{const e=document.querySelector('.yja-board-back');return !e||getComputedStyle(e).display==='none'})()"))
